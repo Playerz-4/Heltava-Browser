@@ -1,0 +1,9 @@
+@echo off
+REM Build heltava.exe with MSVC (run inside a VS Developer Command Prompt,
+REM or via ilammy/msvc-dev-cmd in GitHub Actions).
+setlocal
+cd /d %~dp0
+if not exist ..\..\dist mkdir ..\..\dist
+rc /nologo app.rc || exit /b 1
+cl /nologo /O2 /EHsc /MD /std:c++17 /DUNICODE /D_UNICODE src\main.cpp app.res /link /SUBSYSTEM:WINDOWS winhttp.lib comctl32.lib /OUT:..\..\dist\heltava.exe || exit /b 1
+echo Built: dist\heltava.exe (MSVC, native preview - not the Gecko build)

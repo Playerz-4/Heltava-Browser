@@ -10,6 +10,9 @@
 #include <commctrl.h>
 #include <winhttp.h>
 #include <string>
+#include <cwctype>
+#include <cctype>
+#include <cstdio>
 #include <vector>
 #include <thread>
 
