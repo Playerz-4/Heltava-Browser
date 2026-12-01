@@ -3,6 +3,8 @@
 // permanent reader view). It is NOT the Gecko browser: no JS, no CSS layout, no
 // media. Its purpose is a native, sharp/flat Heltava window you can run today;
 // the production heltava.exe comes from the Gecko build (engine/bootstrap).
+#define UNICODE
+#define _UNICODE
 #define _WIN32_WINNT 0x0601
 #include <windows.h>
 #include <commctrl.h>
