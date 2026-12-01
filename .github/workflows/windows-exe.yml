@@ -43,7 +43,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Build heltava.exe (MSVC)
-        run: app\windows\build-msvc.bat
+        shell: pwsh
+        run: |
+          cmd /c "app\windows\build-msvc.bat" 2>&1 | Tee-Object build-msvc.log
+          if ($LASTEXITCODE -ne 0) { Get-Content build-msvc.log | Select-String -Pattern "error" | Select-Object -First 15 | ForEach-Object { Write-Host "::error::$($_.Line -replace '%','%25')" }; exit $LASTEXITCODE }
       - name: Verify PE and checksum
         shell: pwsh
         run: |
