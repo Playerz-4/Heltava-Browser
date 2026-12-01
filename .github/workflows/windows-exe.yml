@@ -27,39 +27,6 @@ jobs:
           name: heltava-native-preview-win64
           path: dist/heltava.exe
           if-no-files-found: error
-      # Alternative: Azure Artifact Signing (~$9.99/mo, own-name cert, fully
-      # automatic via OIDC). Only when SignPath is NOT configured.
-      - name: Azure login (OIDC, when Azure signing configured)
-        if: vars.AZURE_SIGNING_ACCOUNT != '' && vars.SIGNPATH_ORGANIZATION_ID == ''
-        uses: azure/login@v2
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      - name: Sign exe with Azure Artifact Signing (when configured)
-        if: vars.AZURE_SIGNING_ACCOUNT != '' && vars.SIGNPATH_ORGANIZATION_ID == ''
-        uses: azure/trusted-signing-action@v2.0.0
-        with:
-          account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
-          files-folder: dist
-          files-folder-filter: exe
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-      # HARD GATE: once any signing route is configured, an unsigned or
-      # invalidly-signed exe FAILS the build — no version ships unsigned again.
-      - name: Verify signature (hard gate when signing configured)
-        shell: pwsh
-        env:
-          SIGN_CONFIGURED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' || vars.AZURE_SIGNING_ACCOUNT != '' }}
-        run: |
-          foreach ($f in @("dist\heltava.exe", "dist\heltava-test.exe")) {
-            $s = Get-AuthenticodeSignature $f
-            Write-Host "$f -> $($s.Status)"
-            if ($env:SIGN_CONFIGURED -eq "true" -and $s.Status -ne "Valid") { Write-Host "::error::$f is not validly signed (status: $($s.Status)) - refusing to publish"; exit 1 }
-          }
-          if ($env:SIGN_CONFIGURED -ne "true") { Write-Host "::warning::No signing route configured - shipping UNSIGNED (Windows may block; activate a route in docs/SIGNING.md)" }
       - name: Verify PE and checksum
         run: |
           file dist/heltava.exe
@@ -67,10 +34,12 @@ jobs:
           sha256sum dist/heltava.exe | tee dist/heltava.exe.sha256
           (cd dist && zip -q heltava-win64.zip heltava.exe)
 
-
   build-msvc:
     # Primary Windows build: Microsoft compiler on a real Windows runner —
     # fewer AV false-positives than cross-compiled MinGW for unsigned binaries.
+    # Order matters: build -> sign (Route A SignPath, else Route B Azure) ->
+    # verify-signature gate -> hash/zip -> attach to release, so checksums and
+    # the published files always cover the SIGNED binaries.
     runs-on: windows-latest
     permissions:
       contents: write
@@ -83,7 +52,33 @@ jobs:
         run: |
           cmd /c "app\windows\build-msvc.bat" 2>&1 | Tee-Object build-msvc.log
           if ($LASTEXITCODE -ne 0) { Get-Content build-msvc.log | Select-String -Pattern "error" | Select-Object -First 15 | ForEach-Object { Write-Host "::error::$($_.Line -replace '%','%25')" }; exit $LASTEXITCODE }
-      # Alternative: Azure Artifact Signing (~$9.99/mo, own-name cert, fully
+      - uses: actions/upload-artifact@v4
+        id: upload-unsigned
+        with:
+          name: heltava-msvc-win64
+          path: |
+            dist/heltava.exe
+            dist/heltava-test.exe
+          if-no-files-found: error
+      # Route A: SignPath Foundation (free for OSS, trusted Sectigo cert).
+      # Runs only when configured; see docs/SIGNING.md. Never fake it.
+      - name: Sign exe with SignPath (when configured)
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: default
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist-signed
+      - name: Use signed binaries (when SignPath ran)
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: Copy-Item dist-signed\* dist\ -Force
+      # Route B: Azure Artifact Signing (~$9.99/mo, own-name cert, fully
       # automatic via OIDC). Only when SignPath is NOT configured.
       - name: Azure login (OIDC, when Azure signing configured)
         if: vars.AZURE_SIGNING_ACCOUNT != '' && vars.SIGNPATH_ORGANIZATION_ID == ''
@@ -116,19 +111,12 @@ jobs:
             if ($env:SIGN_CONFIGURED -eq "true" -and $s.Status -ne "Valid") { Write-Host "::error::$f is not validly signed (status: $($s.Status)) - refusing to publish"; exit 1 }
           }
           if ($env:SIGN_CONFIGURED -ne "true") { Write-Host "::warning::No signing route configured - shipping UNSIGNED (Windows may block; activate a route in docs/SIGNING.md)" }
-      - name: Verify PE and checksum
+      - name: Hash and zip (after signing, so hashes cover signed files)
         shell: pwsh
         run: |
-          $sig = Get-AuthenticodeSignature dist\heltava.exe
-          Write-Host "::warning::Authenticode status of heltava.exe: $($sig.Status) (unsigned builds can be blocked by Windows; see docs/SIGNING.md)"
           Get-Item dist\heltava.exe | Select-Object Name, Length
           Get-FileHash dist\heltava.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  heltava.exe" } | Out-File -Encoding ascii dist\heltava.exe.sha256
           Compress-Archive -Path dist\heltava.exe, dist\heltava-test.exe, app\windows\Run-Heltava.cmd, app\windows\TROUBLESHOOT.txt -DestinationPath dist\heltava-win64.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: heltava-msvc-win64
-          path: dist/heltava.exe
-          if-no-files-found: error
       - name: Attach exe to GitHub Release (tag builds only)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
