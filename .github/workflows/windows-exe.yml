@@ -145,7 +145,7 @@ jobs:
             $scanOut = & $mpcmd -Scan -ScanType 3 -File $exe -DisableRemediation 2>&1
             $code = $LASTEXITCODE
             Write-Host "::notice::Defender scan $exe exit code: $code"
-            $scanOut | ForEach-Object { $line = $_.ToString(); if ($line -match "Threat|found|Name:|Severity|Category|Scanning|Scan ") { Write-Host "::notice::$exe :: $line" } }
+            $scanOut | Select-Object -First 40 | ForEach-Object { $line = $_.ToString() -replace '%','%25'; if ($line.Trim().Length -gt 0) { Write-Host "::notice::$exe :: $line" } }
             if ($code -eq 2) { Write-Host "::error::Microsoft Defender detected $exe on the clean GitHub Windows runner"; $detected = $true }
           }
           if ($detected) { exit 1 }
