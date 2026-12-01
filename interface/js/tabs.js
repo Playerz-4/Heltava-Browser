@@ -3,7 +3,7 @@
 let seq = 0;
 export class Tab {
   constructor(url, title = "New Tab") {
-    this.id = ++seq; this.url = url; this.title = title; this.pinned = false;
+    this.id = ++seq; this.url = url; this.title = title; this.pinned = false; this.group = null; // { name, color } | null
     this.color = null; // custom tab colour (null = accent)
     this.history = [url]; this.hIndex = 0; this.favicon = "○";
   }
@@ -38,5 +38,7 @@ export class TabManager {
   }
   sortStablePinned(moved) { /* keep pinned group first without reordering others */ const p = this.tabs.filter(t=>t.pinned), u = this.tabs.filter(t=>!t.pinned); this.tabs = [...p, ...u]; }
   activate(id) { this.activeId = id; this.emit(); }
+  setGroup(id, group) { const t = this.tabs.find(t => t.id === id); if (t) { t.group = group; this.emit(); } }
+  groups() { return [...new Map(this.tabs.filter(t => t.group).map(t => [t.group.name, t.group])).values()]; }
 }
 export const TAB_COLORS = ["#4f8cff","#2ea043","#d29922","#f85149","#bc8cff","#39c5cf"];

@@ -11,3 +11,4 @@
 - **0.9.0 Alpha (this release)** — Real data import: Netscape bookmark-HTML parser (folders/entities/dedupe/safe schemes) wired into Settings and the Setup wizard with explicit consent; find-in-page bar (Ctrl+F) for Heltava pages.
 - **0.10.0 Alpha (this release)** — Build-machine bootstrap kit: environment checker (required vs recommended), one-command bootstrap for Windows/Linux/macOS (fetch → overlay → mach bootstrap → build → package → signed manifest + build report), self-hosted CI wired to it.
 - **0.11.0 Alpha (this release)** — Hardening pass: body/type/rate limits + security headers + constant-work login on the account server, query caps on the search backend, fuzz-style tests for the .helx and bookmark parsers (41 tests total).
+- **1.0.0-alpha (this release)** — Consolidated prototype + toolkit release. NOT Phase 6 Stable: no compiled browser. Phase 6 starts at the first successful bootstrap build.

@@ -78,3 +78,14 @@ test("account dev server: register/login/me/logout with hashed storage", async (
     assert.ok(!readFileSync(dataFile, "utf8").includes("correct horse"), "password must never be stored in plaintext");
   } finally { server.close(); }
 });
+
+test("tab groups: assign, list, ungroup (pure tab model)", async () => {
+  const { TabManager } = await import("../interface/js/tabs.js");
+  const tm = new TabManager();
+  const a = tm.add("https://a.example"), b = tm.add("https://b.example");
+  tm.setGroup(a.id, { name: "Research", color: "#2ea043" });
+  tm.setGroup(b.id, { name: "Research", color: "#2ea043" });
+  assert.deepEqual(tm.groups().map(g => g.name), ["Research"]);
+  tm.setGroup(a.id, null);
+  assert.equal(tm.tabs.find(x => x.id === a.id).group, null); assert.equal(tm.tabs.find(x => x.id === b.id).group.name, "Research");
+});

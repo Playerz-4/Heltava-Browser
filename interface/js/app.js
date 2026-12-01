@@ -71,7 +71,7 @@ function renderTabbar() {
     const d = document.createElement("div"); d.className = "tab" + (t.id === tabs.activeId ? " active" : "") + (t.pinned ? " pinned" : "");
     if (t.color) d.style.setProperty("--tab-accent", t.color);
     d.draggable = true; d.title = t.url;
-    d.innerHTML = `${t.pinned ? '<span class="pin">📌</span>' : ""}<span>${t.private ? "🕶" : t.favicon}</span><span class="t-title">${esc(t.title)}</span>${settings.showTabClose && !t.pinned ? '<button class="t-close" aria-label="Close tab">×</button>' : ""}`;
+    d.innerHTML = `${t.pinned ? '<span class="pin">📌</span>' : ""}${t.group ? `<span class="tag" style="border-color:${t.group.color};color:${t.group.color}" title="Group: ${esc(t.group.name)}">${esc(t.group.name)}</span>` : ""}<span>${t.private ? "🕶" : t.favicon}</span><span class="t-title">${esc(t.title)}</span>${settings.showTabClose && !t.pinned ? '<button class="t-close" aria-label="Close tab">×</button>' : ""}`;
     d.onclick = e => { if (!e.target.classList.contains("t-close")) tabs.activate(t.id); };
     d.querySelector(".t-close")?.addEventListener("click", () => tabs.close(t.id));
     d.oncontextmenu = e => { e.preventDefault(); tabContextMenu(e, t); };
@@ -85,12 +85,15 @@ function tabContextMenu(e, t) {
   closeMenus();
   const m = document.createElement("div"); m.className = "menu"; m.style.left = e.clientX + "px"; m.style.top = e.clientY + "px";
   m.innerHTML = `<button data-a="new">New Tab</button><button data-a="dup">Duplicate Tab</button><button data-a="pin">${t.pinned ? "Unpin Tab" : "Pin Tab"}</button><hr>
+    <div class="small muted" style="padding:4px 10px">Tab group</div>
+    <div style="padding:0 6px 6px">${[["Research","#2ea043"],["Work","#4f8cff"],["Personal","#bc8cff"]].map(([n,c])=>`<button data-g="${n}" data-gc="${c}" style="display:inline-block;width:auto">${n}</button>`).join("")} <button data-g="__new" style="display:inline-block;width:auto">New group…</button> ${t.group?'<button data-g="" style="display:inline-block;width:auto">Remove from group</button>':""}</div>
     <div class="small muted" style="padding:4px 10px">Tab colour</div>
     <div style="display:flex;gap:4px;padding:2px 10px 6px"><span class="swatch" data-c="" style="background:var(--surface3)" title="Default"></span>${TAB_COLORS.map(c => `<span class="swatch" data-c="${c}" style="background:${c}"></span>`).join("")}</div><hr>
     <button data-a="close">Close Tab</button><button data-a="closeOthers">Close Other Tabs</button>`;
   document.body.appendChild(m);
-  m.onclick = ev => { const a = ev.target.dataset.a, c = ev.target.dataset.c;
-    if (c !== undefined) { t.color = c || null; }
+  m.onclick = ev => { const a = ev.target.dataset.a, c = ev.target.dataset.c, g = ev.target.dataset.g;
+    if (g !== undefined) { if (g === "__new") { const name = prompt("Group name:"); if (name) tabs.setGroup(t.id, { name, color: TAB_COLORS[name.length % TAB_COLORS.length] }); } else tabs.setGroup(t.id, g ? { name: g, color: ev.target.dataset.gc } : null); }
+    else if (c !== undefined) { t.color = c || null; }
     else if (a === "new") tabs.add(settings.newTabPage);
     else if (a === "dup") tabs.duplicate(t.id);
     else if (a === "pin") tabs.togglePin(t.id);
@@ -385,7 +388,7 @@ function showSuggestions(term) {
 }
 
 /* ---------------- chrome wiring ---------------- */
-tabs.on(() => { store.set("session", { tabs: tabs.tabs.filter(t => !t.private).map(t => ({ url: t.url, title: t.title, pinned: t.pinned, color: t.color })), active: Math.max(0, tabs.tabs.findIndex(t => t.id === tabs.activeId)) }); });
+tabs.on(() => { store.set("session", { tabs: tabs.tabs.filter(t => !t.private).map(t => ({ url: t.url, title: t.title, pinned: t.pinned, color: t.color, group: t.group })), active: Math.max(0, tabs.tabs.findIndex(t => t.id === tabs.activeId)) }); });
 tabs.on(renderAll);
 function boot() {
   document.body.innerHTML = `
@@ -395,7 +398,7 @@ function boot() {
     <button class="nav-btn" id="fwd-btn" title="Forward (Alt+→)" aria-label="Forward">→</button>
     <button class="nav-btn" id="reload-btn" title="Reload" aria-label="Reload">⟳</button>
     <button class="nav-btn" id="home-btn" title="Home" aria-label="Home">⌂</button>
-    <div id="omnibox-wrap"><input type="text" id="omnibox" placeholder="Search or type a URL" aria-label="Address and search bar" autocomplete="off">
+    <div id="omnibox-wrap"><button class="nav-btn" id="site-info" title="Site information and permissions" aria-label="Site information">🔒</button><input type="text" id="omnibox" placeholder="Search or type a URL" aria-label="Address and search bar" autocomplete="off">
       <button class="nav-btn" id="bookmark-star" title="Bookmark this page (Ctrl+D)" aria-label="Bookmark">☆</button>
       <button class="nav-btn" id="reload-in-omni" title="Reload" aria-label="Reload">⟳</button>
       <div id="suggestions"></div></div>
@@ -408,7 +411,7 @@ function boot() {
   <footer id="statusbar"><span>${LOGO_SVG(14)}</span><span>Heltava ${VERSION} · Gecko: <strong>not yet integrated</strong> (prototype shell)</span><span id="status-url" style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span><span id="status-acct"></span></footer>`;
   const savedSession = settings.restoreSession ? store.get("session", null) : null;
   if (savedSession?.tabs?.length) {
-    savedSession.tabs.forEach((s, i) => { const tab = tabs.add(s.url, { activate: false, title: s.title }); tab.pinned = !!s.pinned; tab.color = s.color || null; tab.history = [s.url]; });
+    savedSession.tabs.forEach((s, i) => { const tab = tabs.add(s.url, { activate: false, title: s.title }); tab.pinned = !!s.pinned; tab.color = s.color || null; tab.group = s.group || null; tab.history = [s.url]; });
     tabs.sortPinned(); tabs.activate(tabs.tabs[Math.min(savedSession.active || 0, tabs.tabs.length - 1)].id);
   } else tabs.add(settings.homepage);
   applySettings(); renderAll();
@@ -418,6 +421,20 @@ function boot() {
   $("#fwd-btn").onclick = () => { tabs.active.forward(); renderAll(); };
   const reload = () => renderContent(); $("#reload-btn").onclick = reload; $("#reload-in-omni").onclick = reload;
   $("#home-btn").onclick = () => navigate(settings.homepage);
+  $("#site-info").onclick = () => {
+    closeMenus(); const tab = tabs.active; if (!tab) return;
+    let origin = "Heltava internal page", secure = true, host = null;
+    try { const u = new URL(tab.url); host = u.origin; origin = u.origin; secure = u.protocol === "https:" || u.protocol === "heltava:"; } catch {}
+    const all = store.get("permissions", {}); const perms = all[host] || { cookies: "allow", popups: "block", notifications: "ask", javascript: "allow" };
+    const p = document.createElement("div"); p.className = "panel"; p.id = "the-panel";
+    p.innerHTML = `<h3 style="margin-top:0">${secure ? "🔒" : "⚠"} ${esc(origin)}</h3>
+    ${host ? `<p class="small muted">Connection: ${secure ? "secure (https)" : "not encrypted (http)"} — as reported by the URL; full TLS details come with Gecko.</p>
+    ${[["cookies","Cookies"],["popups","Pop-ups"],["notifications","Notifications"],["javascript","JavaScript"]].map(([k,n]) => `<div class="row"><label>${n}</label><select data-perm="${k}">${["allow","block","ask"].filter(v => k !== "cookies" && k !== "javascript" || v !== "ask").map(v => `<option value="${v}" ${perms[k]===v?"selected":""}>${v}</option>`).join("")}</select></div>`).join("")}
+    <div class="notice warn small">Preferences are stored per-site now; <strong>enforcement</strong> (actually blocking cookies/pop-ups/scripts) arrives with the Gecko permissions system — this iframe prototype cannot enforce them on external pages.</div>`
+    : '<p class="small muted">Permissions apply to websites. This is a Heltava internal page.</p>'}`;
+    document.body.appendChild(p);
+    p.querySelectorAll("[data-perm]").forEach(sel => sel.onchange = () => { perms[sel.dataset.perm] = sel.value; all[host] = perms; store.set("permissions", all); });
+  };
   $("#menu-btn").onclick = mainMenu;
   $("#bookmark-star").onclick = () => { const t = tabs.active; const i = bookmarks.findIndex(b=>b.url===t.url); if (i>=0) bookmarks.splice(i,1); else bookmarks.push({title:t.title,url:t.url}); store.set("bookmarks",bookmarks); renderBookmarksBar(); updateOmnibox(); };
   const omni = $("#omnibox");

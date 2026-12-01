@@ -7,7 +7,7 @@ MPL-2.0) — not Chromium, and not a Firefox reskin. Heltava has its own interfa
 search engine (**Heltava Engine** — traditional results, no AI answers), extension format
 (**`.helx`**), account system (**Heltava Account**) and update infrastructure.
 
-> ### ⚠ Status: 0.11.0 Alpha — prototype + Gecko fork (branding/theme/about-pages in-tree, validated on real ESR128; not yet compiled)
+> ### ⚠ Status: 1.0.0 Alpha (prototype + toolkit — not a compiled browser; see docs/releases/1.0.0-alpha.md) — prototype + Gecko fork (branding/theme/about-pages in-tree, validated on real ESR128; not yet compiled)
 > This release is the browser **shell**: window, tabs, toolbar, omnibox, homepage, settings,
 > themes, setup wizard and account UI, built in vanilla HTML/CSS/JS — the same technology as
 > Firefox's own UI, so it ports directly into the future mozilla-central fork.
