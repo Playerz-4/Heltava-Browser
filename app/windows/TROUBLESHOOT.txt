@@ -12,7 +12,15 @@ preview exe, or the OLD build is still being opened. Work through:
    Defender quarantined it: open Windows Security > Virus & threat
    protection > Protection history > find heltava.exe > Actions >
    "Allow on device" (or Restore), then extract again.
-4. Double-click heltava.exe from the extracted folder (not from inside
+4. FIRST double-click heltava-test.exe (window-only test, no network
+   code). If the test ALSO says "cannot access", your PC is blocking
+   ALL unsigned apps (Smart App Control / Defender / school policy) -
+   see step 5/6. If the test opens a dark window, close it and try
+   heltava.exe - and report which of the two failed.
+5. Smart App Control (Windows 11): Windows Security > App & browser
+   control > Smart App Control settings > Off lets unsigned apps run.
+   WARNING: once off, Windows cannot turn it back on without a reset.
+5b. Double-click heltava.exe from the extracted folder (not from inside
    the zip window). A blue SmartScreen box (if any) is normal for an
    unsigned app: More info > Run anyway.
 5. School/work-managed PC? Managed devices often block ALL unsigned
