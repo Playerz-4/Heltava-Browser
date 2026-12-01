@@ -1,0 +1,469 @@
+[
+ {
+  "title": "Gecko \u2014 MDN Glossary",
+  "url": "https://developer.mozilla.org/en-US/docs/Glossary/Gecko",
+  "desc": "Gecko is the layout engine developed by Mozilla and used in Firefox, Thunderbird and other applications.",
+  "body": "Gecko is the layout engine developed by Mozilla and used in Firefox, Thunderbird and other applications. web browser rendering engine layout html css javascript",
+  "tags": [
+   "web",
+   "browser",
+   "rendering",
+   "engine",
+   "layout",
+   "html",
+   "css",
+   "javascript"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "MDN Web Docs \u2014 HTML",
+  "url": "https://developer.mozilla.org/en-US/docs/Web/HTML",
+  "desc": "Documentation for HTML, the standard markup language for web pages and web applications.",
+  "body": "Documentation for HTML, the standard markup language for web pages and web applications. html markup web development",
+  "tags": [
+   "html",
+   "markup",
+   "web",
+   "development"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "MDN Web Docs \u2014 CSS",
+  "url": "https://developer.mozilla.org/en-US/docs/Web/CSS",
+  "desc": "Documentation for Cascading Style Sheets, the language used to style web documents.",
+  "body": "Documentation for Cascading Style Sheets, the language used to style web documents. css styling web development design",
+  "tags": [
+   "css",
+   "styling",
+   "web",
+   "development",
+   "design"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "MDN Web Docs \u2014 JavaScript",
+  "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript",
+  "desc": "Documentation and tutorials for JavaScript, the programming language of the web browser.",
+  "body": "Documentation and tutorials for JavaScript, the programming language of the web browser. javascript programming web development",
+  "tags": [
+   "javascript",
+   "programming",
+   "web",
+   "development"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "WHATWG HTML Living Standard",
+  "url": "https://html.spec.whatwg.org/",
+  "desc": "The living standard defining HTML and the DOM for browser implementers.",
+  "body": "The living standard defining HTML and the DOM for browser implementers. html specification browser standard dom",
+  "tags": [
+   "html",
+   "specification",
+   "browser",
+   "standard",
+   "dom"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "The Rust Programming Language",
+  "url": "https://www.rust-lang.org/",
+  "desc": "Rust is a systems programming language focused on safety, speed and concurrency.",
+  "body": "Rust is a systems programming language focused on safety, speed and concurrency. rust programming systems language",
+  "tags": [
+   "rust",
+   "programming",
+   "systems",
+   "language"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "Python \u2014 Official Site",
+  "url": "https://www.python.org/",
+  "desc": "Python is an interpreted, high-level programming language with dynamic semantics.",
+  "body": "Python is an interpreted, high-level programming language with dynamic semantics. python programming language",
+  "tags": [
+   "python",
+   "programming",
+   "language"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "OpenStreetMap",
+  "url": "https://www.openstreetmap.org/",
+  "desc": "OpenStreetMap is a free, editable map of the whole world built by volunteers.",
+  "body": "OpenStreetMap is a free, editable map of the whole world built by volunteers. maps geography streets navigation",
+  "tags": [
+   "maps",
+   "geography",
+   "streets",
+   "navigation"
+  ],
+  "type": "maps"
+ },
+ {
+  "title": "OpenStreetMap \u2014 Export",
+  "url": "https://www.openstreetmap.org/export",
+  "desc": "Export OpenStreetMap data and embed maps for any region of the world.",
+  "body": "Export OpenStreetMap data and embed maps for any region of the world. maps download data export geography",
+  "tags": [
+   "maps",
+   "download",
+   "data",
+   "export",
+   "geography"
+  ],
+  "type": "maps"
+ },
+ {
+  "title": "Wikimedia Commons",
+  "url": "https://commons.wikimedia.org/",
+  "desc": "A repository of free-use images, sounds, videos and other media files.",
+  "body": "A repository of free-use images, sounds, videos and other media files. images photos media free",
+  "tags": [
+   "images",
+   "photos",
+   "media",
+   "free"
+  ],
+  "type": "images"
+ },
+ {
+  "title": "Wikimedia Commons \u2014 Picture of the Day",
+  "url": "https://commons.wikimedia.org/wiki/Commons:Picture_of_the_day",
+  "desc": "Daily featured freely-licensed images from Wikimedia Commons contributors.",
+  "body": "Daily featured freely-licensed images from Wikimedia Commons contributors. images photography featured pictures",
+  "tags": [
+   "images",
+   "photography",
+   "featured",
+   "pictures"
+  ],
+  "type": "images"
+ },
+ {
+  "title": "Internet Archive \u2014 Moving Image Archive",
+  "url": "https://archive.org/details/movies",
+  "desc": "Thousands of free movies, films and videos in the Internet Archive moving image collection.",
+  "body": "Thousands of free movies, films and videos in the Internet Archive moving image collection. videos film movies archive",
+  "tags": [
+   "videos",
+   "film",
+   "movies",
+   "archive"
+  ],
+  "type": "videos"
+ },
+ {
+  "title": "Internet Archive",
+  "url": "https://archive.org/",
+  "desc": "A non-profit library of millions of free texts, movies, software, music and websites.",
+  "body": "A non-profit library of millions of free texts, movies, software, music and websites. archive library books Wayback machine history",
+  "tags": [
+   "archive",
+   "library",
+   "books",
+   "Wayback",
+   "machine",
+   "history"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "Project Gutenberg",
+  "url": "https://www.gutenberg.org/",
+  "desc": "Over 75,000 free eBooks, mainly older works whose copyright has expired.",
+  "body": "Over 75,000 free eBooks, mainly older works whose copyright has expired. books literature ebooks reading",
+  "tags": [
+   "books",
+   "literature",
+   "ebooks",
+   "reading"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "Wikipedia \u2014 Web browser",
+  "url": "https://en.wikipedia.org/wiki/Web_browser",
+  "desc": "A web browser is an application for accessing websites on the World Wide Web.",
+  "body": "A web browser is an application for accessing websites on the World Wide Web. browser history web internet encyclopedia",
+  "tags": [
+   "browser",
+   "history",
+   "web",
+   "internet",
+   "encyclopedia"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "Wikipedia \u2014 Gecko (software)",
+  "url": "https://en.wikipedia.org/wiki/Gecko_(software)",
+  "desc": "Gecko is a browser engine developed by Mozilla, written in C++ and Rust.",
+  "body": "Gecko is a browser engine developed by Mozilla, written in C++ and Rust. Gecko engine Mozilla browser wikipedia",
+  "tags": [
+   "Gecko",
+   "engine",
+   "Mozilla",
+   "browser",
+   "wikipedia"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "BBC News",
+  "url": "https://www.bbc.com/news",
+  "desc": "Breaking news, sport, television and radio coverage from the BBC.",
+  "body": "Breaking news, sport, television and radio coverage from the BBC. news headlines world current events",
+  "tags": [
+   "news",
+   "headlines",
+   "world",
+   "current",
+   "events"
+  ],
+  "type": "news"
+ },
+ {
+  "title": "Reuters \u2014 World News",
+  "url": "https://www.reuters.com/world/",
+  "desc": "World news headlines and reporting from Reuters journalists around the globe.",
+  "body": "World news headlines and reporting from Reuters journalists around the globe. news world headlines reporting",
+  "tags": [
+   "news",
+   "world",
+   "headlines",
+   "reporting"
+  ],
+  "type": "news"
+ },
+ {
+  "title": "Associated Press News",
+  "url": "https://apnews.com/",
+  "desc": "Independent global news organization: breaking news and reporting.",
+  "body": "Independent global news organization: breaking news and reporting. news headlines reporting wire",
+  "tags": [
+   "news",
+   "headlines",
+   "reporting",
+   "wire"
+  ],
+  "type": "news"
+ },
+ {
+  "title": "Mozilla \u2014 Firefox Source Docs",
+  "url": "https://firefox-source-docs.mozilla.org/",
+  "desc": "Documentation for building and contributing to Firefox and Gecko.",
+  "body": "Documentation for building and contributing to Firefox and Gecko. Gecko build mach mozilla development",
+  "tags": [
+   "Gecko",
+   "build",
+   "mach",
+   "mozilla",
+   "development"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "Search Engine Land \u2014 How Search Works",
+  "url": "https://searchengineland.com/guide/how-search-engines-work",
+  "desc": "How search engines crawl, index and rank web pages.",
+  "body": "How search engines crawl, index and rank web pages. search engine crawling indexing ranking seo",
+  "tags": [
+   "search",
+   "engine",
+   "crawling",
+   "indexing",
+   "ranking",
+   "seo"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "DuckDuckGo",
+  "url": "https://duckduckgo.com/",
+  "desc": "A search engine that emphasizes protecting searchers' privacy.",
+  "body": "A search engine that emphasizes protecting searchers' privacy. search privacy engine",
+  "tags": [
+   "search",
+   "privacy",
+   "engine"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "OpenStreetMap \u2014 Paris",
+  "url": "https://www.openstreetmap.org/relation/7444",
+  "desc": "Map of Paris, France on OpenStreetMap with streets, transit and landmarks.",
+  "body": "Map of Paris, France on OpenStreetMap with streets, transit and landmarks. maps paris france streets",
+  "tags": [
+   "maps",
+   "paris",
+   "france",
+   "streets"
+  ],
+  "type": "maps"
+ },
+ {
+  "title": "NASA Image and Video Library",
+  "url": "https://images.nasa.gov/",
+  "desc": "NASA imagery: photos and videos of space, Earth and aeronautics missions.",
+  "body": "NASA imagery: photos and videos of space, Earth and aeronautics missions. images space nasa photography",
+  "tags": [
+   "images",
+   "space",
+   "nasa",
+   "photography"
+  ],
+  "type": "images"
+ },
+ {
+  "title": "NASA \u2014 News Releases",
+  "url": "https://www.nasa.gov/news/recently-published/",
+  "desc": "Latest NASA news, mission updates and feature stories.",
+  "body": "Latest NASA news, mission updates and feature stories. news space nasa missions",
+  "tags": [
+   "news",
+   "space",
+   "nasa",
+   "missions"
+  ],
+  "type": "news"
+ },
+ {
+  "title": "Archive of Our Own \u2014 About",
+  "url": "https://archiveofourown.org/about",
+  "desc": "A fan-created archive for transformative fan works.",
+  "body": "A fan-created archive for transformative fan works. fanfiction archive community",
+  "tags": [
+   "fanfiction",
+   "archive",
+   "community"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "Stack Overflow",
+  "url": "https://stackoverflow.com/",
+  "desc": "Questions and answers for professional and enthusiast programmers.",
+  "body": "Questions and answers for professional and enthusiast programmers. programming questions coding help",
+  "tags": [
+   "programming",
+   "questions",
+   "coding",
+   "help"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "GitHub",
+  "url": "https://github.com/",
+  "desc": "A platform for hosting and collaborating on software development with Git.",
+  "body": "A platform for hosting and collaborating on software development with Git. code git development repositories",
+  "tags": [
+   "code",
+   "git",
+   "development",
+   "repositories"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "MDN \u2014 Browser Extensions",
+  "url": "https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions",
+  "desc": "Documentation for building cross-browser extensions with WebExtensions APIs.",
+  "body": "Documentation for building cross-browser extensions with WebExtensions APIs. extensions add-ons webextensions API",
+  "tags": [
+   "extensions",
+   "add-ons",
+   "webextensions",
+   "API"
+  ],
+  "type": "all"
+ },
+ {
+  "title": "Hacker News",
+  "url": "https://news.ycombinator.com/",
+  "desc": "A social news website focusing on computer science and entrepreneurship.",
+  "body": "A social news website focusing on computer science and entrepreneurship. news technology startups programming",
+  "tags": [
+   "news",
+   "technology",
+   "startups",
+   "programming"
+  ],
+  "type": "news"
+ },
+ {
+  "title": "Vimeo \u2014 Watch",
+  "url": "https://vimeo.com/watch",
+  "desc": "High-quality videos from independent creators on Vimeo.",
+  "body": "High-quality videos from independent creators on Vimeo. videos creators film watching",
+  "tags": [
+   "videos",
+   "creators",
+   "film",
+   "watching"
+  ],
+  "type": "videos"
+ },
+ {
+  "title": "YouTube",
+  "url": "https://www.youtube.com/",
+  "desc": "Watch and share videos online.",
+  "body": "Watch and share videos online. videos watch sharing streaming",
+  "tags": [
+   "videos",
+   "watch",
+   "sharing",
+   "streaming"
+  ],
+  "type": "videos"
+ },
+ {
+  "title": "SoundCloud",
+  "url": "https://soundcloud.com/",
+  "desc": "An audio platform to record, upload and share sounds and music.",
+  "body": "An audio platform to record, upload and share sounds and music. music audio streaming",
+  "tags": [
+   "music",
+   "audio",
+   "streaming"
+  ],
+  "type": "videos"
+ },
+ {
+  "title": "Eurostat \u2014 Maps",
+  "url": "https://ec.europa.eu/eurostat/web/gisco/geodata",
+  "desc": "European statistical maps and geographic data from Eurostat GISCO.",
+  "body": "European statistical maps and geographic data from Eurostat GISCO. maps Europe statistics geography data",
+  "tags": [
+   "maps",
+   "Europe",
+   "statistics",
+   "geography",
+   "data"
+  ],
+  "type": "maps"
+ },
+ {
+  "title": "National Gallery \u2014 Collection",
+  "url": "https://www.nationalgallery.org.uk/paintings",
+  "desc": "Explore paintings in the National Gallery London collection with images and stories.",
+  "body": "Explore paintings in the National Gallery London collection with images and stories. images art paintings gallery",
+  "tags": [
+   "images",
+   "art",
+   "paintings",
+   "gallery"
+  ],
+  "type": "images"
+ }
+]

@@ -4,7 +4,7 @@
 // send X-Frame-Options and no browser chrome features exist here. See docs/GECKO_INTEGRATION_PLAN.md.
 import { store } from "../../core/store.js";
 import { VERSION, ACCENTS } from "../../core/config.js";
-import { PROVIDERS, searchDemoIndex, looksLikeUrl, normalizeUrl, CATEGORIES } from "../../search/providers.js";
+import { PROVIDERS, HeltavaEngineProvider, searchDemoIndex, looksLikeUrl, normalizeUrl, CATEGORIES } from "../../search/providers.js";
 import { TabManager, TAB_COLORS } from "./tabs.js";
 import { LOGO_SVG, EXT_ICONS } from "./icons.js";
 import { mockAuth, ACCOUNT_REQUIRED_FEATURES } from "../../accounts/mock-auth.js";
@@ -126,9 +126,29 @@ function homePage(el) {
   el.querySelector("#home-search").onsubmit = e => { e.preventDefault(); navigate(e.target.querySelector("input").value); };
   el.querySelectorAll(".shortcut").forEach(s => s.onclick = () => navigate(s.dataset.u));
 }
+function wireSearchResults(el, query) {
+  el.querySelector("#s-form").onsubmit = e => { e.preventDefault(); navigate("heltava://search?q=" + encodeURIComponent(e.target.querySelector("input").value)); };
+  el.querySelectorAll(".catbar button").forEach(b => b.onclick = () => navigate(`heltava://search?q=${encodeURIComponent(query)}&cat=${b.dataset.c}`));
+  el.querySelectorAll("[data-u]").forEach(a => a.onclick = e => { e.preventDefault(); navigate(a.dataset.u); });
+}
 function searchPage(el, q) {
   const query = q.get("q") || "", cat = q.get("cat") || "all";
   if (settings.searchProvider !== "heltava") { el.innerHTML = `<div class="page-inner"><h1>Search</h1><p>Your provider is <strong>${esc(settings.searchProvider)}</strong>. <a href="${esc(PROVIDERS[settings.searchProvider].buildSearchUrl(query))}" target="_blank" rel="noopener">Open results on ${esc(settings.searchProvider)} ↗</a></p></div>`; return; }
+  const backendUrl = store.get("search.backendUrl", "");
+  if (backendUrl) { // live Heltava Engine backend — render asynchronously
+    el.innerHTML = `<div class="page-inner"><h1>Searching Heltava Engine…</h1><p class="muted">Backend: ${esc(backendUrl)}</p></div>`;
+    new HeltavaEngineProvider(backendUrl).fetchResults(query, cat).then(data => {
+      el.innerHTML = `<div class="page-inner"><form class="big-search" id="s-form" style="margin:0"><input type="text" value="${esc(query)}" aria-label="Search Heltava Engine"><button class="primary">Search</button></form>
+      <div class="catbar">${CATEGORIES.map(c => `<button data-c="${c}" class="${c===cat?"on":""}">${c[0].toUpperCase()+c.slice(1)}</button>`).join("")}</div>
+      <div class="notice small">Results from the Heltava Engine backend at <strong>${esc(backendUrl)}</strong> (seed corpus — not a web-scale index). No AI-generated answers.</div>
+      ${data.results.length ? data.results.map(r => `<div class="result"><a class="r-title" href="${esc(r.url)}" data-u="${esc(r.url)}">${esc(r.title)}</a><div class="r-url">${esc(r.url)}</div><div>${esc(r.desc)}</div></div>`).join("") : `<p>No results in the backend index for “${esc(query)}”.</p>`}</div>`;
+      wireSearchResults(el, query);
+    }).catch(err => { el.innerHTML = `<div class="page-inner"><div class="notice danger">Heltava Engine backend unreachable (${esc(err.message)}). Showing the offline demo index instead.</div></div>` + ""; searchPageDemo(el, query, cat); });
+    return;
+  }
+  searchPageDemo(el, query, cat);
+}
+function searchPageDemo(el, query, cat) {
   const results = cat === "all" ? searchDemoIndex(query) : [];
   el.innerHTML = `<div class="page-inner"><form class="big-search" id="s-form" style="margin:0"><input type="text" value="${esc(query)}" aria-label="Search Heltava Engine"><button class="primary">Search</button></form>
   <div class="catbar">${CATEGORIES.map(c => `<button data-c="${c}" class="${c===cat?"on":""}">${c[0].toUpperCase()+c.slice(1)}</button>`).join("")}</div>
@@ -182,6 +202,7 @@ function settingsPage(el, section) {
     ${row("Search bar position", sel("h-sp", [["center","Centre"],["top","Top"]], s.searchBarPosition))}`;
   if (section === "search") m.innerHTML = `<h1>Search</h1>
     ${row("Default search engine", sel("s-prov", Object.values(PROVIDERS).map(p=>[p.id,p.name]), s.searchProvider), "Heltava Engine = traditional results, no AI answers. Its backend is not connected in 0.1 (demo index). External providers open their own results pages.")}
+    ${row("Heltava Engine backend URL", `<input type="url" id="s-backend" placeholder="http://localhost:8788" value="${esc(store.get("search.backendUrl",""))}" style="width:260px">`, "Dev backend: <code>node search/backend/server.mjs</code>. Empty = offline demo index.")}
     <p><a href="heltava://search?q=gecko" id="s-test">Test Heltava Engine →</a></p>`;
   if (section === "privacy") m.innerHTML = `<h1>Privacy &amp; Security</h1>
     ${row("Tracking protection", sel("p-track", [["off","Off"],["standard","Standard"],["strict","Strict"]], s.trackingProtection), "Preference saved. The blocking engine ships with the Gecko build — not active in this prototype.")}
@@ -204,7 +225,7 @@ function settingsPage(el, section) {
   ["home","downloads","bookmarks","extensions","account","history"].forEach(k=>on("tb-"+k,"change",e=>{ settings.toolbar={...settings.toolbar,[k]:e.target.checked}; applySettings(); }));
   on("tb-compact","change",e=>patch({compactMode:e.target.checked}));
   on("h-home","change",e=>{ patch({homepage:e.target.value, newTabPage:e.target.value}); }); on("h-bg","change",e=>patch({startPageBackground:e.target.value})); on("h-sp","change",e=>patch({searchBarPosition:e.target.value}));
-  on("s-prov","change",e=>patch({searchProvider:e.target.value})); m.querySelector("#s-test")?.addEventListener("click",e=>{e.preventDefault();navigate("heltava://search?q=gecko");});
+  on("s-backend","change",e=>{ store.set("search.backendUrl", e.target.value.trim()); }); on("s-prov","change",e=>patch({searchProvider:e.target.value})); m.querySelector("#s-test")?.addEventListener("click",e=>{e.preventDefault();navigate("heltava://search?q=gecko");});
   on("p-track","change",e=>patch({trackingProtection:e.target.value})); on("p-cookie","change",e=>patch({cookiePolicy:e.target.value})); on("p-priv","click",()=>newPrivateTab());
   on("v-acct","change",e=>{ store.set("account.serverUrl", e.target.value.trim()); }); on("v-dev","change",e=>patch({developerMode:e.target.checked})); on("v-diag","click",()=>{ navigator.clipboard?.writeText(JSON.stringify({app:"Heltava",version:VERSION,channel:settings.updateChannel,theme:settings.theme,tabs:tabs.tabs.length,userAgent:navigator.userAgent},null,2)); alert("Diagnostics copied to clipboard."); });
 }

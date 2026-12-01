@@ -5,7 +5,18 @@ export class HeltavaEngineProvider {
   constructor(backendUrl = null) { this.id = "heltava"; this.name = "Heltava Engine"; this.backendUrl = backendUrl; }
   get backendConnected() { return Boolean(this.backendUrl); }
   buildSearchUrl(q, category = "all") { return `heltava://search?q=${encodeURIComponent(q)}&cat=${category}`; }
-  async fetchSuggestions() { return []; } // no backend yet
+  // Real backend (search/backend): returns null when no backend is configured so callers
+  // can fall back to the labelled demo index. Never fabricates results.
+  async fetchResults(q, category = "all") {
+    if (!this.backendUrl) return null;
+    const res = await fetch(`${this.backendUrl.replace(/\/$/, "")}/v1/search?q=${encodeURIComponent(q)}&cat=${category}`);
+    if (!res.ok) throw new Error("Heltava Engine backend error: " + res.status);
+    return res.json();
+  }
+  async fetchSuggestions(q) {
+    if (!this.backendUrl) return [];
+    try { const res = await fetch(`${this.backendUrl.replace(/\/$/, "")}/v1/suggest?q=${encodeURIComponent(q)}`); return res.ok ? (await res.json()).suggestions : []; } catch { return []; }
+  }
 }
 export class ExternalProvider {
   constructor(id, name, template) { this.id = id; this.name = name; this.template = template; }

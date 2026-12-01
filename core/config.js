@@ -1,5 +1,5 @@
 // Heltava core configuration — pure module (no DOM), unit-testable.
-export const VERSION = "0.5.0-alpha";
+export const VERSION = "0.6.0-alpha";
 export const CHANNELS = ["stable", "beta", "nightly"];
 export const DEFAULT_SETTINGS = {
   theme: "dark",            // dark | light | system

@@ -1,3 +1,4 @@
 accounts/server/*.json
 signing-key.pem
 *.pem
+search/backend/corpus.local.json

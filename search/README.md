@@ -1,1 +1,1 @@
-# search/ — Heltava Engine + provider interface (`providers.js`). Traditional results only: no AI answers, summaries or chatbots, by design. Backend not connected in 0.1 (demo index, labelled).
+# search/ — Heltava Engine + provider interface (`providers.js`). Traditional results only: no AI answers, summaries or chatbots, by design. Frontend + providers; the dev backend lives in `backend/` (index, crawler, API server) — run `npm run search:server` and set its URL in Settings → Search. Without a backend the UI uses the labelled demo index.
