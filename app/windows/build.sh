@@ -9,5 +9,5 @@ WINDRES="${WINDRES:-x86_64-w64-mingw32-windres}"
 command -v "$CXX" >/dev/null || { echo "error: $CXX not found — install LLVM-MinGW (https://github.com/mstorsjo/llvm-mingw) or set CXX." >&2; exit 1; }
 mkdir -p ../../dist
 "$WINDRES" app.rc -O coff -o app_res.o
-"$CXX" -O2 -mwindows -static -std=c++17 -o ../../dist/heltava.exe src/main.cpp app_res.o -lwinhttp -lcomctl32
+"$CXX" -O2 -mwindows -municode -static -std=c++17 -o ../../dist/heltava.exe src/main.cpp app_res.o -lwinhttp -lcomctl32
 echo "Built: dist/heltava.exe ($(du -h ../../dist/heltava.exe | cut -f1)) — native preview, NOT the Gecko build."
