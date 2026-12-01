@@ -152,6 +152,7 @@ jobs:
             elseif ($code -eq 2) { Write-Host "::warning::Defender scan of $exe inconclusive on this runner (exit 2 / engine state; no threat named) - not treated as a detection" }
           }
           if ($detected) { exit 1 }
+          exit 0
       - name: Submit release binaries to Microsoft for reputation analysis
         continue-on-error: true
         timeout-minutes: 5
