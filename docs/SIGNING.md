@@ -1,5 +1,12 @@
 # Windows code signing — how every version gets signed
 
+## DECISION (2026-12): Route A — SignPath Foundation (free)
+Chosen over Azure Artifact Signing: no cost, no personal identity/billing,
+same Windows trust. Trade-offs accepted: publisher shows "SignPath
+Foundation"; one manual approval click per release. Route B (Azure) remains
+wired in CI as fallback (e.g. if SignPath declines for low visibility).
+Application copy-paste kit: `docs/signpath-application.md`.
+
 ## Why (root cause, researched)
 "Windows cannot access the specified device, path, or file" on launch is a
 pre-launch refusal by a security layer. Windows 11 Smart App Control in
