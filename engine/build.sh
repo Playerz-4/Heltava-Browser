@@ -40,7 +40,7 @@ if [ ! -f "$SRC/mach" ]; then
   git clone --branch esr128 --depth 1 https://github.com/mozilla/gecko-dev "$SRC"
 fi
 (cd "$SRC" && (hg id 2>/dev/null || git rev-parse HEAD) > "$ROOT/engine/gecko/REVISION.lock" || true)
-python3 "$ROOT/engine/scripts/apply_overlay.py" --source "$SRC"
+python3 "$ROOT/engine/scripts/apply_overlay.py" --source "$SRC" --with-patches
 cp "$ROOT/engine/gecko/mozconfig.$PLATFORM" "$SRC/.mozconfig"
 if [ "$FETCH_ONLY" = 1 ]; then echo "Fetch + overlay done. Build with: ./engine/build.sh --source $SRC --platform $PLATFORM"; exit 0; fi
 cd "$SRC"

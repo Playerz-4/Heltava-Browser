@@ -52,7 +52,7 @@ right-click tabs for pin/duplicate/custom colours.
 | Updater (Stable/Beta/Nightly, semver) | ✅ Logic · ❌ no update endpoint configured |
 | Private browsing | ✅ Private tabs (no history) · Full private windows need Gecko |
 | Tracking protection, permissions, HTTPS, credential store | 📐 Designed (`docs/PRIVACY_AND_SECURITY.md`) — Gecko-build features |
-| **Gecko engine** | 🧱 **Fork skeleton built** (`engine/`: pinned ESR128, mozconfigs, branding/prefs/component overlay, build drivers, dry-run validated) · ❌ source not fetched/compiled — needs a 50GB+/16GB+ build machine, `./engine/build.sh` |
+| **Gecko engine** | 🧱 **Fork skeleton built** (`engine/`: pinned ESR128, mozconfigs, branding/prefs/component overlay, real about: patch — **validated against the real esr128 tree** @ 7fb6801) · ❌ not compiled — needs a 50GB+/16GB+ build machine, `./engine/build.sh` |
 
 ## Design language
 Sharp & flat: ≤2px corner radius, 1px borders, compact toolbars, no gradients, no bloated

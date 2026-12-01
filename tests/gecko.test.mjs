@@ -9,7 +9,7 @@ const read = p => readFileSync(p, "utf8");
 test("gecko pin is an ESR branch with honest unfetched revision", () => {
   const pin = JSON.parse(read("engine/gecko/PINNED_VERSION.json"));
   assert.match(pin.esrBranch, /esr/); assert.ok(pin.sourceHg.includes("hg.mozilla.org"));
-  assert.match(read("engine/gecko/REVISION.lock"), /UNFETCHED/);
+  assert.match(read("engine/gecko/REVISION.lock"), /^[0-9a-f]{40}/m); assert.equal(pin.validatedRevision.length, 40);
 });
 test("mozconfigs use Heltava branding and disable Mozilla updater/telemetry", () => {
   const common = read("engine/gecko/mozconfig.common");
@@ -19,8 +19,8 @@ test("mozconfigs use Heltava branding and disable Mozilla updater/telemetry", ()
 });
 test("branding overlay has identity, icons and no Firefox app id", () => {
   const conf = read("engine/gecko/overlay/browser/branding/heltava/configure.sh");
-  assert.match(conf, /MOZ_APP_NAME=heltava/); assert.ok(!conf.includes("{ec8030f7-c20a-464f-9b0e-13a3a9e97384}"), "must not reuse Firefox GUID");
-  for (const s of [16, 32, 48, 64, 128, 256]) assert.ok(readFileSync(`engine/gecko/overlay/browser/branding/heltava/content/default${s}.png`).subarray(1, 4).toString() === "PNG");
+  assert.match(conf, /MOZ_APP_DISPLAYNAME="Heltava"/); assert.match(conf, /MOZ_MACBUNDLE_ID=heltava/); assert.ok(!conf.includes("{ec8030f7-c20a-464f-9b0e-13a3a9e97384}"), "must not reuse Firefox GUID");
+  for (const s of [16, 22, 24, 32, 48, 64, 128, 256]) assert.ok(readFileSync(`engine/gecko/overlay/browser/branding/heltava/default${s}.png`).subarray(1, 4).toString() === "PNG");
   assert.match(read("engine/gecko/overlay/browser/branding/heltava/locales/en-US/brand.ftl"), /-brand-short-name = Heltava/);
 });
 test("default prefs: Heltava home, no telemetry/AI/pocket, HTTPS + tracking protection", () => {
@@ -32,6 +32,11 @@ test("Heltava Engine search extension is valid and clearly placeholder", () => {
   const m = JSON.parse(read("engine/gecko/overlay/browser/components/search/extensions/heltava/manifest.json"));
   assert.equal(m.chrome_settings_overrides.search_provider.name, "Heltava Engine");
   assert.ok(m.chrome_settings_overrides.search_provider.search_url.includes(".example"), "placeholder endpoint must stay .example until backend exists");
+});
+test("real patch registers about:heltava pages and component (generated from ESR128 tree)", () => {
+  const patch = read("engine/gecko/patches/0001-heltava-about-pages-and-component.patch");
+  for (const n of ["AboutRedirector.cpp", "heltava-home", "heltava-settings", "components.conf", '"heltava",']) assert.ok(patch.includes(n), n);
+  const mc = read("engine/gecko/mozconfig.common"); assert.match(mc, /--with-app-name=heltava/); assert.match(mc, /--with-app-basename=Heltava/);
 });
 test("apply_overlay.py dry-run works on a skeleton tree and is honest without python-gecko", () => {
   const tmp = mkdtempSync(join(tmpdir(), "heltava-mc-"));

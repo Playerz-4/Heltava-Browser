@@ -1,8 +1,6 @@
-# Heltava branding identity (browser/branding/heltava) — no Mozilla/Firefox marks.
-MOZ_APP_NAME=heltava
-MOZ_APP_DISPLAYNAME="Heltava" 
-MOZ_APP_UA_NAME="Heltava"
-MOZ_DISTRIBUTION_ID="org.heltava"
-MOZ_APP_PROFILE="Heltava"
-# Fresh UUID for Heltava (not Firefox's). Windows installer/updater keying uses this identity.
-MOZ_APP_ID="{9f4b2c61-7a3d-4e58-b1c2-5d8a6f0e3a47}"
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+MOZ_APP_DISPLAYNAME="Heltava"
+MOZ_MACBUNDLE_ID=heltava

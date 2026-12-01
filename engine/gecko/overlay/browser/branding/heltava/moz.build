@@ -1,3 +1,13 @@
-# Skeleton moz.build for Heltava branding. Completed/verified against the pinned
-# mozilla-esr128 tree on first fetch (asset file lists differ slightly per ESR).
-JAR_MANIFESTS += ["jar.mn"]
+# -*- Mode: python; indent-tabs-mode: nil; tab-width: 40 -*-
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+# Mirrors browser/branding/nightly/moz.build in mozilla-esr128 (validated 2026-12).
+
+DIRS += ["content", "locales"]
+
+DIST_SUBDIR = "browser"
+export("DIST_SUBDIR")
+
+include("../branding-common.mozbuild")
+FirefoxBranding()

@@ -35,6 +35,7 @@ def main() -> int:
     ap.add_argument("--source", required=True)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--allow-skeleton", action="store_true", help="allow a minimal fake tree (tests only)")
+    ap.add_argument("--with-patches", action="store_true", help="also apply engine/gecko/patches/*.patch via git apply (idempotent)")
     a = ap.parse_args()
     src = Path(a.source).expanduser().resolve()
     if not src.exists():
@@ -64,6 +65,20 @@ def main() -> int:
         info = {"app": "heltava", "heltavaVersion": "0.2.0-alpha", "geckoPin": PIN, "overlayFiles": len(ops),
                 "appliedAtUtc": datetime.now(timezone.utc).isoformat(), "note": "Overlay applied; a Gecko build has not been run by this script."}
         (src / "BUILDINFO.heltava.json").write_text(json.dumps(info, indent=2))
+    if a.with_patches:
+        import subprocess
+        for patch in sorted((ROOT / "engine/gecko/patches").glob("*.patch")):
+            rel = patch.relative_to(ROOT)
+            if a.dry_run:
+                print(f"DRY-RUN patch {rel}"); continue
+            def git_apply(*args):
+                return subprocess.run(["git", "-C", str(src), "apply", *args, str(patch)], capture_output=True, text=True)
+            if git_apply("--reverse", "--check").returncode == 0:
+                print(f"patch already applied, skipping: {rel}"); continue
+            r = git_apply("--check")
+            if r.returncode != 0:
+                print(f"error: patch does not apply cleanly: {rel}\n{r.stderr}", file=sys.stderr); return 3
+            git_apply(); print(f"patch applied: {rel}")
     print(f"{'DRY-RUN OK' if a.dry_run else 'Overlay applied'}: {len(ops)} files, pin={PIN['esrBranch']} ({PIN['geckoVersion']})")
     return 0
 

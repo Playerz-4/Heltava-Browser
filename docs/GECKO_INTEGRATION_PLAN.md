@@ -1,6 +1,6 @@
 # Gecko Integration Plan (read before claiming any engine work)
 
-## Current status: 0.2 skeleton implemented (engine/). Source NOT yet fetched/compiled.
+## Current status: 0.2 skeleton implemented AND validated against the real ESR128 tree (sparse checkout @ 7fb6801, 2026-12-01): overlay (45 files) + real git patch apply cleanly, prefs append is idempotent. NOT compiled.
 Done: pinned mozilla-esr128, platform mozconfigs, `browser/branding/heltava` overlay,
 default prefs, `browser/components/heltava` skeleton (about pages, chrome CSS, JS modules),
 Heltava Engine search-extension skeleton, `apply_overlay.py` + `build.sh/.ps1`, manual

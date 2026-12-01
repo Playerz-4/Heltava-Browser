@@ -1,8 +1,0 @@
-# Skeleton jar manifest — finalised against mozilla-esr128 on first source fetch.
-browser.jar:
-        content/branding/heltava/default16.png        (content/default16.png)
-        content/branding/heltava/default32.png        (content/default32.png)
-        content/branding/heltava/default48.png        (content/default48.png)
-        content/branding/heltava/default64.png        (content/default64.png)
-        content/branding/heltava/default128.png       (content/default128.png)
-        content/branding/heltava/default256.png       (content/default256.png)
