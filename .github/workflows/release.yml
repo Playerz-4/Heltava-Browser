@@ -14,7 +14,8 @@ jobs:
           mkdir -p dist-release
           zip -r dist-release/heltava-${{ github.ref_name }}-prototype.zip index.html core interface accounts search extensions downloads updater resources README.md LICENSE docs packaging
       - name: Build release manifest (signed when HELTAVA_SIGNING_KEY secret exists)
-        env: { HELTAVA_SIGNING_KEY: ${{ secrets.HELTAVA_SIGNING_KEY }} }
+        env:
+          HELTAVA_SIGNING_KEY: ${{ secrets.HELTAVA_SIGNING_KEY }}
         run: |
           if [ -n "$HELTAVA_SIGNING_KEY" ]; then echo "$HELTAVA_SIGNING_KEY" > /tmp/signing-key.pem; KEYARG="--key /tmp/signing-key.pem"; else KEYARG=""; echo "::warning::HELTAVA_SIGNING_KEY not set — manifest will be UNSIGNED and clients must reject it"; fi
           node packaging/release.mjs manifest --dir dist-release --version ${{ github.ref_name }} --channel nightly --out dist-release/release-manifest.json $KEYARG
