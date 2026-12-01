@@ -13,7 +13,8 @@ const hashToken = t => createHash("sha256").update(t).digest("hex");
 const hashPassword = (password, salt) => scryptSync(password, salt, 64).toString("hex");
 
 export function createAccountServer({ dataFile = null } = {}) {
-  const db = dataFile && existsSync(dataFile) ? JSON.parse(readFileSync(dataFile, "utf8")) : { users: {}, sessions: {} };
+  const db = dataFile && existsSync(dataFile) ? JSON.parse(readFileSync(dataFile, "utf8")) : { users: {}, sessions: {}, sync: {} };
+  if (!db.sync) db.sync = {};
   const save = () => { if (dataFile) writeFileSync(dataFile, JSON.stringify(db, null, 2)); };
   const attempts = new Map(); // ip -> [timestamps] (basic login rate limit: 10 / 5 min)
   const send = (res, code, obj) => { res.writeHead(code, { "content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "content-type,authorization", "access-control-allow-methods": "GET,POST,OPTIONS" }); res.end(JSON.stringify(obj)); };
@@ -51,6 +52,24 @@ export function createAccountServer({ dataFile = null } = {}) {
     }
     if (req.method === "POST" && url.pathname === "/v1/logout") {
       if (auth) delete db.sessions[hashToken(auth)]; save(); return send(res, 200, { ok: true });
+    }
+    // --- Sync collections: server stores ONLY client-encrypted blobs (E2EE). ---
+    if (url.pathname.startsWith("/v1/sync/")) {
+      const authH = (req.headers.authorization || "").replace(/^Bearer /, "");
+      const sess = authH && db.sessions[hashToken(authH)];
+      const user = sess && sess.expires >= Date.now() ? db.users[sess.username.toLowerCase()] : null;
+      if (!user) return send(res, 401, { error: "Not signed in" });
+      const collection = decodeURIComponent(url.pathname.slice("/v1/sync/".length));
+      if (!["bookmarks", "settings", "preferences"].includes(collection)) return send(res, 400, { error: "Unknown sync collection" });
+      const mine = (db.sync[user.username.toLowerCase()] ||= {});
+      const current = mine[collection] || { blob: null, version: 0, updatedAt: null };
+      if (req.method === "GET") return send(res, 200, { collection, ...current });
+      if (req.method === "PUT") {
+        if (typeof body.blob !== "string" || body.blob.length > 1048576) return send(res, 400, { error: "blob must be a string up to 1MB" });
+        if ((body.baseVersion || 0) !== current.version) return send(res, 409, { error: "Version conflict", version: current.version, updatedAt: current.updatedAt });
+        mine[collection] = { blob: body.blob, version: current.version + 1, updatedAt: Date.now() };
+        save(); return send(res, 200, { collection, version: mine[collection].version, updatedAt: mine[collection].updatedAt });
+      }
     }
     if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { service: "heltava-accounts-dev", status: "ok" });
     return send(res, 404, { error: "Not found" });

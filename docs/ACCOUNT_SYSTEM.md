@@ -13,3 +13,9 @@ Production requirements before any real account ships:
   (bookmarks/settings encrypted client-side; server stores ciphertext).
 - Browsing never requires an account. Account-gated: sync, cloud bookmarks/settings/preferences,
   extension wishlist, profile, cross-device sync. Passwords never stored in plaintext anywhere.
+
+## Sync (implemented 0.7, dev-grade E2EE)
+- Collections: `bookmarks`, `settings`, `preferences` via `GET/PUT /v1/sync/:collection` (auth required, optimistic versioning — stale writers get HTTP 409, never silent overwrite).
+- Client: `accounts/sync.js` derives an AES-GCM key from the account password (PBKDF2-HMAC-SHA256, 100k iterations, salt `heltava-sync-v1:<username>`) and encrypts payloads with random IVs. **The server stores only ciphertext** — integration tests read the server's data file and assert bookmark titles/URLs never appear in it.
+- Last-write-wins by payload timestamp; conflicts surface to the user. Key lives in memory only.
+- Production hardening still required: Argon2id key derivation, key rotation + device pairing/recovery keys, per-device revoke, encrypted-at-rest server storage, TLS everywhere.

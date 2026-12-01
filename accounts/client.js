@@ -11,5 +11,7 @@ export class HeltavaAccountClient {
   register(email, username, password) { return this.call("/v1/register", { method: "POST", body: { email, username, password } }); }
   async login(identifier, password) { const s = await this.call("/v1/login", { method: "POST", body: { identifier, password } }); localStorage.setItem("heltava.v0.1.accountToken", s.token); return s; }
   me() { return this.call("/v1/me", { token: localStorage.getItem("heltava.v0.1.accountToken") }); }
+  syncGet(collection) { return this.call(`/v1/sync/${collection}`, { token: localStorage.getItem("heltava.v0.1.accountToken") }); }
+  syncPut(collection, blob, baseVersion) { return this.call(`/v1/sync/${collection}`, { method: "PUT", token: localStorage.getItem("heltava.v0.1.accountToken"), body: { blob, baseVersion } }); }
   async logout() { try { await this.call("/v1/logout", { method: "POST", token: localStorage.getItem("heltava.v0.1.accountToken") }); } finally { localStorage.removeItem("heltava.v0.1.accountToken"); } }
 }

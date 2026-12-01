@@ -3,13 +3,15 @@
 // Production renders with Gecko (mozilla-central fork) — iframes cannot replace that: many sites
 // send X-Frame-Options and no browser chrome features exist here. See docs/GECKO_INTEGRATION_PLAN.md.
 import { store } from "../../core/store.js";
-import { VERSION, ACCENTS } from "../../core/config.js";
+import { VERSION, ACCENTS, mergeSettings } from "../../core/config.js";
 import { PROVIDERS, HeltavaEngineProvider, searchDemoIndex, looksLikeUrl, normalizeUrl, CATEGORIES } from "../../search/providers.js";
 import { TabManager, TAB_COLORS } from "./tabs.js";
 import { LOGO_SVG, EXT_ICONS } from "./icons.js";
 import { mockAuth, ACCOUNT_REQUIRED_FEATURES } from "../../accounts/mock-auth.js";
 import { HeltavaAccountClient } from "../../accounts/client.js";
+import { deriveSyncKey, SyncEngine } from "../../accounts/sync.js";
 const accountClient = () => { const u = store.get("account.serverUrl", ""); return u ? new HeltavaAccountClient(u) : null; };
+let syncKey = null; // in-memory only; derived from the account password at sign-in, never persisted
 import { CATALOG, CATEGORIES as EXT_CATS, INSTALLED_SEED } from "../../extensions/catalog.js";
 import { validateHelxManifest, SAMPLE_MANIFEST, manifestToExtension } from "../../extensions/manifest.js";
 import { parseHelx } from "../../extensions/helx-package.js";
@@ -245,9 +247,34 @@ function accountPage(el, mode) {
   if (user) { el.innerHTML = `<div class="page-inner"><h1>Account Dashboard</h1><div class="notice warn small">${esc(mockAuth.notice)}</div>
     <div class="card"><div class="card-head"><div class="ext-ico" style="font-size:22px">${esc(user.username[0].toUpperCase())}</div><div><strong style="font-size:17px">${esc(user.username)}</strong><div class="muted">${esc(user.email)}</div><div class="small muted">Profile picture, account settings — <span class="tag">Prototype</span></div></div></div>
     <h3>Account-required features</h3>${ACCOUNT_REQUIRED_FEATURES.map(f=>`<div class="row"><span>${f}</span><span class="tag">Requires server — not available in 0.1</span></div>`).join("")}
+    <h3>Heltava Sync <span class="tag">End-to-end encrypted</span></h3>
+    ${acctClient ? `<p class="small muted">Collections are encrypted on this device (AES-GCM, key derived from your password) — the server stores only ciphertext. <span id="sync-state">${syncKey ? "Unlocked for this session." : "Locked — sync will ask for your password."}</span></p>
+    <p><button id="sync-bm">Sync bookmarks now</button> <button id="sync-set">Sync settings now</button> <span id="sync-r" class="small"></span></p>`
+    : `<p class="small muted">Sync requires signing in against a Heltava Account server (set one in Settings → Advanced). The local mock cannot sync.</p>`}
     <p style="margin-top:14px"><button id="acc-settings">Account settings <span class="tag">Placeholder</span></button> <button id="acc-out">Sign out</button></p></div></div>`;
-    el.querySelector("#acc-out").onclick = async () => { if (acctClient) { await acctClient.logout(); store.set("account.profile", null); } else mockAuth.signOut(); renderContent(); renderNavButtons(); };
-    el.querySelector("#acc-settings").onclick = () => alert("Account settings are a placeholder in 0.1 Alpha — there is no account server yet.");
+    el.querySelector("#acc-out").onclick = async () => { if (acctClient) { await acctClient.logout(); store.set("account.profile", null); syncKey = null; } else mockAuth.signOut(); renderContent(); renderNavButtons(); };
+    el.querySelector("#acc-settings").onclick = () => alert(acctClient ? "Account settings live on the account server — a management UI is not built yet." : "Account settings are a placeholder in the mock — there is no account server configured.");
+    const runSync = async collection => {
+      const out = el.querySelector("#sync-r");
+      if (!syncKey) { const pw = prompt("Enter your Heltava Account password to unlock sync. It is used only on this device to derive the encryption key."); if (!pw) return; syncKey = await deriveSyncKey(pw, user.username); }
+      const engine = new SyncEngine({ get: c => acctClient.syncGet(c), put: (c, b, v) => acctClient.syncPut(c, b, v) }, syncKey);
+      const meta = store.get("sync.meta", {}); const mine = meta[collection] || { updatedAt: 0 };
+      out.textContent = "Syncing " + collection + "…";
+      try {
+        const localData = collection === "bookmarks" ? bookmarks : settings;
+        const result = await engine.sync(collection, localData, mine.updatedAt || 0);
+        if (result.action === "pulled") {
+          if (collection === "bookmarks" && Array.isArray(result.data)) { bookmarks = result.data; store.set("bookmarks", bookmarks); renderBookmarksBar(); }
+          if (collection === "settings" && result.data) { settings = mergeSettings(result.data); applySettings(); }
+          meta[collection] = { updatedAt: result.updatedAt || Date.now(), version: result.version };
+          out.textContent = `↓ Pulled ${collection} from your account (v${result.version}).`;
+        } else if (result.action === "pushed") { meta[collection] = { updatedAt: Date.now(), version: result.version }; out.textContent = `↑ Pushed encrypted ${collection} (v${result.version}).`; }
+        else out.textContent = "Sync conflict — remote changed since your last sync. Pull first by clearing local changes, or re-sync after reviewing.";
+        store.set("sync.meta", meta);
+      } catch (err) { out.textContent = "Sync failed: " + err.message; }
+    };
+    el.querySelector("#sync-bm")?.addEventListener("click", () => runSync("bookmarks"));
+    el.querySelector("#sync-set")?.addEventListener("click", () => runSync("settings"));
     return; }
   if (mode === "welcome") { el.innerHTML = `<div class="page-inner" style="text-align:center;padding-top:36px">${LOGO_SVG(52)}<h1 style="margin-top:12px">Welcome to Heltava</h1><p>Your browser. Your experience.</p>
     <div class="notice warn small" style="text-align:left;max-width:520px;margin:16px auto">${esc(mockAuth.notice)}</div>
@@ -265,7 +292,7 @@ function accountPage(el, mode) {
   el.querySelector("#alt").onclick = e => { e.preventDefault(); navigate(reg ? "heltava://account?mode=signin" : "heltava://account?mode=register"); };
   el.querySelector("#forgot")?.addEventListener("click", e => { e.preventDefault(); alert("Password reset is a placeholder in 0.1: no account server or email exists yet."); });
   el.querySelector("#auth-form").onsubmit = async e => { e.preventDefault(); const d = new FormData(e.target);
-    try { if (acctClient) { if (reg) { if (d.get("password") !== d.get("confirm")) throw new Error("Passwords do not match."); await acctClient.register(d.get("email"), d.get("username"), d.get("password")); const s = await acctClient.login(d.get("email"), d.get("password")); store.set("account.profile", { username: s.username, email: s.email }); } else { const s = await acctClient.login(d.get("id"), d.get("password")); store.set("account.profile", { username: s.username, email: s.email }); } }
+    try { if (acctClient) { if (reg) { if (d.get("password") !== d.get("confirm")) throw new Error("Passwords do not match."); await acctClient.register(d.get("email"), d.get("username"), d.get("password")); const s = await acctClient.login(d.get("email"), d.get("password")); store.set("account.profile", { username: s.username, email: s.email }); syncKey = await deriveSyncKey(d.get("password"), s.username); } else { const s = await acctClient.login(d.get("id"), d.get("password")); store.set("account.profile", { username: s.username, email: s.email }); syncKey = await deriveSyncKey(d.get("password"), s.username); } }
       else if (reg) { if (d.get("password") !== d.get("confirm")) throw new Error("Passwords do not match."); await mockAuth.register({ email: d.get("email"), username: d.get("username"), password: d.get("password") }); } else await mockAuth.signIn(d.get("id"), d.get("password")); renderContent(); }
     catch (err) { el.querySelector("#auth-err").textContent = err.message; } };
 }
