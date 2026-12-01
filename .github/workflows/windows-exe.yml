@@ -118,28 +118,34 @@ jobs:
           Get-Item dist\heltava.exe | Select-Object Name, Length
           Get-FileHash dist\heltava.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  heltava.exe" } | Out-File -Encoding ascii dist\heltava.exe.sha256
           Compress-Archive -Path dist\heltava.exe, dist\heltava-test.exe, dist\heltava-core.exe, app\windows\Run-Heltava.cmd, app\windows\TROUBLESHOOT.txt -DestinationPath dist\heltava-win64.zip
-      - name: Smoke-test and Defender-scan binaries
+      - name: Smoke-test Windows binaries
         shell: pwsh
         run: |
           foreach ($exe in @("dist\heltava-test.exe", "dist\heltava.exe")) {
-            Write-Host "Launching $exe for smoke test..."
-            $proc = Start-Process -FilePath $exe -PassThru
-            Start-Sleep -Seconds 3
-            if ($proc.HasExited) { Write-Host "::error::$exe exited during smoke test with code $($proc.ExitCode)"; exit 1 }
-            Write-Host "$exe stayed running (main window created)."
-            Stop-Process -Id $proc.Id -Force
+            try {
+              $proc = Start-Process -FilePath $exe -PassThru -ErrorAction Stop
+              Start-Sleep -Seconds 3
+              $proc.Refresh()
+              if ($proc.HasExited) { Write-Host "::error::$exe exited during smoke test with code $($proc.ExitCode)"; exit 1 }
+              Write-Host "::notice::$exe launched and stayed running on the GitHub Windows runner"
+              Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            } catch {
+              Write-Host "::error::Could not launch $exe on the runner: $($_.Exception.Message)"
+              exit 1
+            }
           }
+      - name: Defender-scan Windows binaries
+        shell: pwsh
+        run: |
           $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform" -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
           $mpcmd = if ($mp) { Join-Path $mp.FullName "MpCmdRun.exe" } else { "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
-          if (Test-Path $mpcmd) {
-            foreach ($exe in @("dist\heltava.exe", "dist\heltava-test.exe", "dist\heltava-core.exe")) {
-              Write-Host "Defender scan: $exe"
-              & $mpcmd -Scan -ScanType 3 -File $exe -DisableRemediation
-              Write-Host "Defender scan exit code for $exe: $LASTEXITCODE"
-              if ($LASTEXITCODE -eq 2) { Write-Host "::error::Microsoft Defender detected $exe on the clean GitHub Windows runner"; exit 1 }
-            }
-          } else {
-            Write-Host "::warning::MpCmdRun.exe not found on runner; Defender scan skipped"
+          if (!(Test-Path $mpcmd)) { Write-Host "::warning::MpCmdRun.exe not found on runner; Defender scan skipped"; exit 0 }
+          foreach ($exe in @("dist\heltava.exe", "dist\heltava-test.exe", "dist\heltava-core.exe")) {
+            & $mpcmd -Scan -ScanType 3 -File $exe -DisableRemediation 2>&1 | Tee-Object -Variable scanOut | Out-Null
+            $code = $LASTEXITCODE
+            Write-Host "::notice::Defender scan $exe exit code: $code"
+            $scanOut | Select-Object -Last 8 | ForEach-Object { Write-Host $_.ToString() }
+            if ($code -eq 2) { Write-Host "::error::Microsoft Defender detected $exe on the clean GitHub Windows runner"; exit 1 }
           }
       - name: Submit release binaries to Microsoft for reputation analysis
         continue-on-error: true
