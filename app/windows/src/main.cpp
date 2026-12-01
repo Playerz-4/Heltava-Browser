@@ -1,36 +1,49 @@
 // Heltava Native Preview — a real native Windows application (Win32, no Chromium,
-// no WebView). It fetches pages with WinHTTP and renders readable text (like a
-// permanent reader view). It is NOT the Gecko browser: no JS, no CSS layout, no
-// media. Its purpose is a native, sharp/flat Heltava window you can run today;
-// the production heltava.exe comes from the Gecko build (engine/bootstrap).
+// no WebView). Fetches pages with WinHTTP (readable-text rendering), provides a
+// Heltava home screen with pinned bookmarks, and real search: the Heltava Engine
+// dev backend (search/backend, http://127.0.0.1:8788) when it is running, with a
+// DuckDuckGo HTML fallback until Heltava Engine is hosted. NOT the Gecko browser:
+// no JavaScript, no CSS layout, no media. Production heltava.exe = Gecko build.
 #define UNICODE
 #define _UNICODE
 #define _WIN32_WINNT 0x0601
 #include <windows.h>
 #include <commctrl.h>
+#include <uxtheme.h>
 #include <winhttp.h>
 #include <string>
+#include <vector>
+#include <thread>
+#include <fstream>
 #include <cwctype>
 #include <cctype>
 #include <cstdio>
-#include <vector>
-#include <thread>
 
-static const wchar_t* APP_TITLE = L"Heltava";
 static HINSTANCE g_inst;
 static HWND g_main, g_tabs, g_addr, g_content, g_status, g_back, g_fwd;
-static HFONT g_font, g_fontMono;
+static HWND g_results, g_snippet;
+static HWND g_homeTitle, g_homeTag, g_homeSearch, g_homeGo, g_homePinsLabel, g_homeHint;
+static HFONT g_font, g_fontMono, g_fontTitle;
 static HBRUSH g_bgBrush, g_editBrush;
 
-struct Entry { std::wstring url, title, text; };
+struct SearchResult { std::wstring title, url, snippet; };
+struct Entry { std::wstring url, title, text; bool isSearch = false; std::vector<SearchResult> results; std::wstring source; };
 struct Tab { std::vector<Entry> hist; int idx = -1; };
 static std::vector<Tab> g_tabList;
 static int g_fetchSeq = 0;
+enum View { VIEW_HOME, VIEW_TEXT, VIEW_SEARCH };
+static View g_view = VIEW_HOME;
 
-enum { ID_TABS = 100, ID_NEW = 110, ID_CLOSE = 115, ID_BACK = 111, ID_FWD = 112, ID_RELOAD = 113, ID_HOME = 114, ID_ADDR = 120, ID_GO = 121, ID_CONTENT = 130, ID_STATUS = 140 };
-enum { IDM_NEW_TAB = 2001, IDM_CLOSE_TAB = 2002, IDM_FOCUS_ADDR = 2003 };
+// Pins (persisted in %LOCALAPPDATA%\Heltava\pins.txt, title<TAB>url per line)
+struct Pin { std::wstring title, url; };
+static std::vector<Pin> g_pins;
+static std::vector<HWND> g_tileBtns, g_tileDelBtns;
+
+enum { ID_TABS = 100, ID_NEW = 110, ID_CLOSE = 115, ID_BACK = 111, ID_FWD = 112, ID_RELOAD = 113, ID_HOME = 114, ID_PINBTN = 116, ID_ADDR = 120, ID_GO = 121, ID_CONTENT = 130, ID_STATUS = 140, ID_HOME_SEARCH = 150, ID_HOME_GO = 151, ID_RESULTS = 160, ID_SNIPPET = 161 };
+enum { IDM_NEW_TAB = 2001, IDM_CLOSE_TAB = 2002, IDM_FOCUS_ADDR = 2003, IDM_PIN = 2004 };
+enum { ID_TILE_BASE = 400, ID_TILEDEL_BASE = 500 };
 static const UINT WM_FETCH_DONE = WM_APP + 1;
-struct FetchResult { int seq; int tabPos; std::wstring url, title, text; };
+struct FetchResult { int seq; int tabPos; std::wstring url, title, text; bool isSearch = false; std::vector<SearchResult> results; std::wstring source; };
 
 static std::wstring Utf8ToWide(const std::string& s) {
   if (s.empty()) return L"";
@@ -45,7 +58,33 @@ static std::string WideToUtf8(const std::wstring& w) {
 }
 static std::wstring Lower(std::wstring s) { for (auto& c : s) c = towlower(c); return s; }
 static bool StartsWithI(const std::wstring& s, const wchar_t* p) { return Lower(s).rfind(Lower(p), 0) == 0; }
-
+static std::wstring GetText(HWND h) { wchar_t buf[4096]; GetWindowText(h, buf, 4096); return buf; }
+static std::wstring HostOf(const std::wstring& url) {
+  std::wstring u = url; size_t s = u.find(L"://"); if (s != std::wstring::npos) u = u.substr(s + 3);
+  size_t e = u.find_first_of(L"/?#"); return e == std::wstring::npos ? u : u.substr(0, e);
+}
+static std::wstring UrlEncode(const std::wstring& input) {
+  std::string utf8 = WideToUtf8(input), enc;
+  for (unsigned char ch : utf8) {
+    if (isalnum(ch) || ch == '-' || ch == '_' || ch == '.' || ch == '~') enc += (char)ch;
+    else if (ch == ' ') enc += '+';
+    else { char buf[4]; snprintf(buf, sizeof(buf), "%%%02X", ch); enc += buf; }
+  }
+  return Utf8ToWide(enc);
+}
+static std::wstring UrlDecode(const std::wstring& input) {
+  std::string bytes;
+  for (size_t i = 0; i < input.size(); i++) {
+    if (input[i] == L'%' && i + 2 < input.size()) {
+      auto hex = [](wchar_t c) -> int { if (c >= L'0' && c <= L'9') return c - L'0'; if (c >= L'a' && c <= L'f') return c - L'a' + 10; if (c >= L'A' && c <= L'F') return c - L'A' + 10; return -1; };
+      int hi = hex(input[i + 1]), lo = hex(input[i + 2]);
+      if (hi >= 0 && lo >= 0) { bytes += (char)(hi * 16 + lo); i += 2; continue; }
+    }
+    if (input[i] == L'+') { bytes += ' '; continue; }
+    bytes += WideToUtf8(std::wstring(1, input[i]));
+  }
+  return Utf8ToWide(bytes);
+}
 static std::wstring DecodeEntities(std::wstring s) {
   std::wstring out; out.reserve(s.size());
   for (size_t i = 0; i < s.size(); i++) {
@@ -64,6 +103,15 @@ static std::wstring DecodeEntities(std::wstring s) {
     out += s[i];
   }
   return out;
+}
+static std::wstring StripTags(const std::wstring& s) {
+  std::wstring out; bool inTag = false;
+  for (wchar_t c : s) { if (c == L'<') inTag = true; else if (c == L'>') inTag = false; else if (!inTag) out += c; }
+  out = DecodeEntities(out);
+  std::wstring clean; bool sp = false;
+  for (wchar_t c : out) { if (c == L' ' || c == L'\t' || c == L'\r' || c == L'\n') { if (!sp) clean += L' '; sp = true; } else { clean += c; sp = false; } }
+  size_t a = clean.find_first_not_of(L' '); size_t b = clean.find_last_not_of(L' ');
+  return a == std::wstring::npos ? L"" : clean.substr(a, b - a + 1);
 }
 // Very small readable-text extractor (reader-style; not an HTML engine).
 static void HtmlToText(const std::wstring& html, std::wstring& title, std::wstring& text) {
@@ -96,55 +144,204 @@ static void HtmlToText(const std::wstring& html, std::wstring& title, std::wstri
   }
   text = clean;
 }
-static bool FetchUrl(const std::wstring& url, std::wstring& title, std::wstring& text, std::wstring& err) {
+static bool FetchRaw(const std::wstring& url, std::wstring& bodyOut, std::wstring& err) {
   URL_COMPONENTS uc{}; uc.dwStructSize = sizeof(uc);
-  std::vector<wchar_t> host(256), path(4096);
+  std::vector<wchar_t> host(256), path(8192);
   uc.lpszHostName = host.data(); uc.dwHostNameLength = (DWORD)host.size();
   uc.lpszUrlPath = path.data(); uc.dwUrlPathLength = (DWORD)path.size();
+  uc.lpszExtraInfo = nullptr;
   if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc)) { err = L"Invalid URL"; return false; }
-  HINTERNET session = WinHttpOpen(L"Heltava/1.2 (Native Preview)", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+  // WinHttpCrackUrl splits path/extra info; recombine for query support.
+  std::wstring fullPath = url;
+  size_t schemeEnd = fullPath.find(L"://");
+  size_t pathStart = schemeEnd == std::wstring::npos ? std::wstring::npos : fullPath.find(L'/', schemeEnd + 3);
+  std::wstring urlpath = pathStart == std::wstring::npos ? L"/" : fullPath.substr(pathStart);
+  HINTERNET session = WinHttpOpen(L"Heltava/1.3 (Native Preview)", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
   if (!session) { err = L"WinHTTP unavailable"; return false; }
-  std::wstring hostname(host.data(), uc.dwHostNameLength), urlpath(path.data(), uc.dwUrlPathLength);
+  std::wstring hostname(host.data(), uc.dwHostNameLength);
   HINTERNET conn = WinHttpConnect(session, hostname.c_str(), uc.nPort, 0);
-  HINTERNET req = conn ? WinHttpOpenRequest(conn, L"GET", urlpath.empty() ? L"/" : urlpath.c_str(), nullptr, nullptr, nullptr,
+  HINTERNET req = conn ? WinHttpOpenRequest(conn, L"GET", urlpath.c_str(), nullptr, nullptr, nullptr,
       uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0) : nullptr;
   bool ok = false;
   if (req && WinHttpSendRequest(req, nullptr, 0, nullptr, 0, 0, 0) && WinHttpReceiveResponse(req, nullptr)) {
     std::string body;
     for (;;) { DWORD avail = 0; if (!WinHttpQueryDataAvailable(req, &avail) || avail == 0) break;
       std::string chunk(avail, '\0'); DWORD read = 0; if (!WinHttpReadData(req, &chunk[0], (DWORD)chunk.size(), &read)) break; chunk.resize(read); body += chunk; if (body.size() > 8000000) break; }
-    std::wstring wide = Utf8ToWide(body);
-    if (Lower(wide).find(L"<html") != std::wstring::npos || Lower(wide).find(L"<!doctype") != std::wstring::npos) HtmlToText(wide, title, text);
-    else { title = url; text = wide; }
-    ok = true;
+    bodyOut = Utf8ToWide(body); ok = true;
   } else err = L"Could not load " + url;
   if (req) WinHttpCloseHandle(req); if (conn) WinHttpCloseHandle(conn); WinHttpCloseHandle(session);
   return ok;
 }
-static std::wstring HomeText() {
-  return L"Heltava — Native Preview\r\nYour browser. Your experience.\r\n\r\n"
-         L"Type a web address or search in the address bar and press Enter.\r\n"
-         L"Pages are fetched directly and shown as readable text (reader-style).\r\n"
-         L"No JavaScript, no CSS layout, no images in this native preview —\r\n"
-         L"full rendering arrives with the Gecko build of Heltava.\r\n\r\n"
-         L"Try:  example.org  ·  en.wikipedia.org/wiki/Gecko_(software)  ·  developer.mozilla.org\r\n"
-         L"Keys:  Ctrl+T new tab · Ctrl+W close tab · Ctrl+L address bar\r\n";
+static bool FetchUrl(const std::wstring& url, std::wstring& title, std::wstring& text, std::wstring& err) {
+  std::wstring wide;
+  if (!FetchRaw(url, wide, err)) return false;
+  if (Lower(wide).find(L"<html") != std::wstring::npos || Lower(wide).find(L"<!doctype") != std::wstring::npos) HtmlToText(wide, title, text);
+  else { title = url; text = wide; }
+  return true;
 }
+// ---- Search ------------------------------------------------------------
+static bool JsonParseString(const std::wstring& json, size_t& pos, std::wstring& out) {
+  if (pos >= json.size() || json[pos] != L'"') return false;
+  pos++; out.clear();
+  while (pos < json.size()) {
+    wchar_t c = json[pos++];
+    if (c == L'"') return true;
+    if (c == L'\\' && pos < json.size()) {
+      wchar_t e = json[pos++];
+      switch (e) {
+        case L'n': out += L'\n'; break; case L't': out += L'\t'; break; case L'r': out += L'\r'; break;
+        case L'u': if (pos + 4 <= json.size()) { try { int cp = std::stoi(json.substr(pos, 4), nullptr, 16); out += (cp < 0x80) ? (wchar_t)cp : L'?'; } catch (...) {} pos += 4; } break;
+        default: out += e; break;
+      }
+    } else out += c;
+  }
+  return false;
+}
+static bool JsonField(const std::wstring& json, size_t from, const wchar_t* key, std::wstring& out, size_t& after) {
+  std::wstring pat = std::wstring(L"\"") + key + L"\"";
+  size_t k = json.find(pat, from); if (k == std::wstring::npos) return false;
+  size_t colon = json.find(L':', k + pat.size()); if (colon == std::wstring::npos) return false;
+  size_t q = json.find(L'"', colon); if (q == std::wstring::npos) return false;
+  after = q; return JsonParseString(json, after, out);
+}
+// Heltava Engine backend JSON: { "results": [ { "title","url","snippet", ... } ] }
+static std::vector<SearchResult> ParseEngineJson(const std::wstring& json) {
+  std::vector<SearchResult> out; size_t pos = 0; size_t dummy = 0; std::wstring t, u, s;
+  while (JsonField(json, pos, L"title", t, pos)) {
+    if (!JsonField(json, pos, L"url", u, pos)) break;
+    s = L""; JsonField(json, pos, L"snippet", s, dummy);
+    if (!t.empty() && (StartsWithI(u, L"https://") || StartsWithI(u, L"http://"))) out.push_back({ t, u, s });
+    if (out.size() >= 15) break;
+  }
+  return out;
+}
+static std::vector<SearchResult> ParseDDG(const std::wstring& html) {
+  std::vector<SearchResult> out; size_t pos = 0;
+  while ((pos = html.find(L"result__a", pos)) != std::wstring::npos) {
+    size_t tagStart = html.rfind(L"<a", pos); size_t tagEnd = html.find(L">", pos);
+    if (tagStart == std::wstring::npos || tagEnd == std::wstring::npos) break;
+    std::wstring tag = html.substr(tagStart, tagEnd - tagStart);
+    size_t h = tag.find(L"href=\""); if (h == std::wstring::npos) { pos = tagEnd; continue; }
+    size_t he = tag.find(L'"', h + 6); std::wstring href = DecodeEntities(tag.substr(h + 6, he - h - 6));
+    size_t closeA = html.find(L"</a>", tagEnd);
+    std::wstring title = StripTags(html.substr(tagEnd + 1, closeA - tagEnd - 1));
+    std::wstring snippet;
+    size_t sn = html.find(L"result__snippet", tagEnd);
+    if (sn != std::wstring::npos && sn - tagEnd < 3000) { size_t snEnd = html.find(L">", sn); size_t snClose = html.find(L"</a>", snEnd); if (snEnd != std::wstring::npos && snClose != std::wstring::npos) snippet = StripTags(html.substr(snEnd + 1, snClose - snEnd - 1)); }
+    std::wstring url = href;
+    size_t uddg = href.find(L"uddg=");
+    if (uddg != std::wstring::npos) { size_t amp = href.find(L'&', uddg); url = UrlDecode(href.substr(uddg + 5, amp == std::wstring::npos ? std::wstring::npos : amp - uddg - 5)); }
+    else if (url.rfind(L"//", 0) == 0) url = L"https:" + url;
+    if (!title.empty() && (StartsWithI(url, L"https://") || StartsWithI(url, L"http://"))) out.push_back({ title, url, snippet });
+    pos = tagEnd;
+    if (out.size() >= 15) break;
+  }
+  return out;
+}
+static void FetchSearch(FetchResult* result, const std::wstring& query) {
+  std::wstring raw, err;
+  std::wstring engineUrl = L"http://127.0.0.1:8788/v1/search?q=" + UrlEncode(query) + L"&limit=10";
+  bool engineResponded = false;
+  if (FetchRaw(engineUrl, raw, err) && raw.find(L"\"results\"") != std::wstring::npos) {
+    engineResponded = true;
+    result->results = ParseEngineJson(raw);
+    result->source = L"Heltava Engine (local dev server :8788)";
+  }
+  if (engineResponded) {
+    result->isSearch = !result->results.empty();
+    if (!result->isSearch) result->text = L"Heltava Engine found no results for \u201C" + query + L"\u201D.\r\n\r\nThe local dev index is small (seed corpus). Start the backend from the repo with:\r\n  node search/backend/server.mjs\r\nor try different keywords.";
+    return;
+  }
+  std::wstring ddg = L"https://duckduckgo.com/html/?q=" + UrlEncode(query);
+  if (FetchRaw(ddg, raw, err)) {
+    result->results = ParseDDG(raw);
+    result->source = L"DuckDuckGo HTML (fallback \u2014 Heltava Engine server not detected on :8788)";
+  }
+  result->isSearch = !result->results.empty();
+  if (!result->isSearch) result->text = L"No results could be loaded for \u201C" + query + L"\u201D.\r\n\r\nCheck your connection. For Heltava Engine results, run the dev backend:\r\n  node search/backend/server.mjs   (repo folder search/backend)";
+}
+// ---- Pins persistence ----------------------------------------------------
+static std::wstring PinsPath() {
+  wchar_t buf[MAX_PATH]; DWORD n = GetEnvironmentVariable(L"LOCALAPPDATA", buf, MAX_PATH);
+  std::wstring dir = n ? std::wstring(buf) + L"\\Heltava" : L".";
+  CreateDirectory(dir.c_str(), nullptr);
+  return dir + L"\\pins.txt";
+}
+static void SavePins() {
+  std::ofstream f(WideToUtf8(PinsPath()), std::ios::binary);
+  for (auto& pin : g_pins) f << WideToUtf8(pin.title) << "\t" << WideToUtf8(pin.url) << "\n";
+}
+static void LoadPins() {
+  std::ifstream f(WideToUtf8(PinsPath()), std::ios::binary);
+  if (f) {
+    std::string all((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    std::wstring wide = Utf8ToWide(all); size_t pos = 0;
+    while (pos < wide.size()) {
+      size_t eol = wide.find(L'\n', pos); if (eol == std::wstring::npos) eol = wide.size();
+      std::wstring line = wide.substr(pos, eol - pos); pos = eol + 1;
+      if (!line.empty() && line.back() == L'\r') line.pop_back();
+      size_t tab = line.find(L'\t'); if (tab == std::wstring::npos) continue;
+      g_pins.push_back({ line.substr(0, tab), line.substr(tab + 1) });
+    }
+  }
+  if (g_pins.empty()) {
+    g_pins = { { L"Example Domain", L"https://example.org" }, { L"Wikipedia", L"https://en.wikipedia.org" }, { L"MDN Web Docs", L"https://developer.mozilla.org" },
+               { L"GitHub", L"https://github.com" }, { L"OpenStreetMap", L"https://www.openstreetmap.org" }, { L"Project Gutenberg", L"https://www.gutenberg.org" } };
+    SavePins();
+  }
+}
+// ---- UI state --------------------------------------------------------------
 static int CurrentTab() { return (int)SendMessage(g_tabs, TCM_GETCURSEL, 0, 0); }
+static Entry* CurrentEntry() {
+  int pos = CurrentTab(); if (pos < 0 || pos >= (int)g_tabList.size()) return nullptr;
+  Tab& tab = g_tabList[pos]; if (tab.idx < 0 || tab.idx >= (int)tab.hist.size()) return nullptr;
+  return &tab.hist[tab.idx];
+}
 static void SetTabTitle(int pos, const std::wstring& title) {
-  std::wstring t = title.size() > 28 ? title.substr(0, 28) + L"…" : title;
+  std::wstring t = title.size() > 28 ? title.substr(0, 28) + L"\u2026" : title;
   TCITEM item{}; item.mask = TCIF_TEXT; item.pszText = (LPWSTR)t.c_str();
   SendMessage(g_tabs, TCM_SETITEM, pos, (LPARAM)&item);
 }
+static void Layout(HWND hwnd);
+static void ApplyView() {
+  bool home = g_view == VIEW_HOME, text = g_view == VIEW_TEXT, search = g_view == VIEW_SEARCH;
+  ShowWindow(g_content, text ? SW_SHOW : SW_HIDE);
+  ShowWindow(g_results, search ? SW_SHOW : SW_HIDE);
+  ShowWindow(g_snippet, search ? SW_SHOW : SW_HIDE);
+  HWND homeCtrls[] = { g_homeTitle, g_homeTag, g_homeSearch, g_homeGo, g_homePinsLabel, g_homeHint };
+  for (HWND h : homeCtrls) if (h) ShowWindow(h, home ? SW_SHOW : SW_HIDE);
+  for (HWND h : g_tileBtns) ShowWindow(h, home ? SW_SHOW : SW_HIDE);
+  for (HWND h : g_tileDelBtns) ShowWindow(h, home ? SW_SHOW : SW_HIDE);
+}
+static void UpdateSnippet() {
+  Entry* e = CurrentEntry(); if (!e || !e->isSearch) return;
+  LRESULT sel = SendMessage(g_results, LB_GETCURSEL, 0, 0);
+  if (sel < 0 || sel >= (LRESULT)e->results.size()) { SetWindowText(g_snippet, L""); return; }
+  const SearchResult& r = e->results[sel];
+  SetWindowText(g_snippet, (r.url + L"\r\n\r\n" + r.snippet + L"\r\n\r\nDouble-click (or press Enter) to open.").c_str());
+}
 static void ShowEntry() {
-  int pos = CurrentTab(); if (pos < 0 || pos >= (int)g_tabList.size()) return;
-  Tab& tab = g_tabList[pos]; if (tab.idx < 0 || tab.idx >= (int)tab.hist.size()) return;
-  Entry& e = tab.hist[tab.idx];
-  SetWindowText(g_content, e.text.c_str());
-  SetWindowText(g_addr, e.url.c_str());
-  SetWindowText(g_status, (e.url + L"  ·  Heltava Native Preview (text rendering; Gecko build renders fully)").c_str());
+  Entry* e = CurrentEntry(); if (!e) return;
+  g_view = e->url == L"about:home" ? VIEW_HOME : (e->isSearch ? VIEW_SEARCH : VIEW_TEXT);
+  if (g_view == VIEW_TEXT) SetWindowText(g_content, e->text.c_str());
+  if (g_view == VIEW_SEARCH) {
+    SendMessage(g_results, LB_RESETCONTENT, 0, 0);
+    for (auto& r : e->results) SendMessage(g_results, LB_ADDSTRING, 0, (LPARAM)(r.title + L"  \u2014  " + HostOf(r.url)).c_str());
+    if (!e->results.empty()) SendMessage(g_results, LB_SETCURSEL, 0, 0);
+    UpdateSnippet();
+  }
+  std::wstring addrText = e->url;
+  if (e->url == L"about:home") addrText = L"";
+  else if (e->isSearch) { size_t q = e->url.find(L"q="); addrText = q == std::wstring::npos ? e->url : UrlDecode(e->url.substr(q + 2)); }
+  SetWindowText(g_addr, addrText.c_str());
+  if (g_view == VIEW_HOME) SetWindowText(g_status, (L"Heltava Home \u00B7 " + std::to_wstring(g_pins.size()) + L" pinned \u00B7 Native Preview (text rendering; Gecko build renders fully)").c_str());
+  else if (g_view == VIEW_SEARCH) SetWindowText(g_status, (L"Heltava Search \u00B7 " + std::to_wstring(e->results.size()) + L" results \u00B7 " + e->source).c_str());
+  else SetWindowText(g_status, (e->url + L"  \u00B7  Heltava Native Preview (text rendering; Gecko build renders fully)").c_str());
+  int pos = CurrentTab();
+  Tab& tab = g_tabList[pos];
   EnableWindow(g_back, tab.idx > 0); EnableWindow(g_fwd, tab.idx + 1 < (int)tab.hist.size());
-  SetTabTitle(pos, e.title.empty() ? e.url : e.title);
+  SetTabTitle(pos, e->title.empty() ? e->url : e->title);
+  ApplyView(); Layout(g_main);
 }
 static void PushEntry(int pos, const Entry& e) {
   if (pos < 0 || pos >= (int)g_tabList.size()) return;
@@ -152,32 +349,45 @@ static void PushEntry(int pos, const Entry& e) {
   tab.hist.resize(tab.idx + 1); tab.hist.push_back(e); tab.idx++;
   if (pos == CurrentTab()) ShowEntry();
 }
+static void DoSearch(const std::wstring& query, int tabPos) {
+  SetWindowText(g_status, (L"Searching Heltava Engine for \u201C" + query + L"\u201D\u2026").c_str());
+  auto* result = new FetchResult{ ++g_fetchSeq, tabPos, L"heltava://search?q=" + UrlEncode(query), query + L" \u2014 Heltava Search", L"", false, {}, L"" };
+  std::thread([result, query]() { FetchSearch(result, query); PostMessage(g_main, WM_FETCH_DONE, 0, (LPARAM)result); }).detach();
+}
 static void Navigate(const std::wstring& rawInput) {
   std::wstring input = rawInput;
   size_t a = input.find_first_not_of(L" \t"); if (a == std::wstring::npos) return;
   input = input.substr(a, input.find_last_not_of(L" \t") - a + 1);
   int pos = CurrentTab(); if (pos < 0) return;
-  if (input == L"about:home" || input == L"heltava://home") { PushEntry(pos, { L"about:home", L"Heltava", HomeText() }); return; }
-  std::wstring url;
-  if (StartsWithI(input, L"http://") || StartsWithI(input, L"https://")) url = input;
-  else if (input.find(L'.') != std::wstring::npos && input.find(L' ') == std::wstring::npos) url = L"https://" + input;
-  else { // search: DuckDuckGo HTML endpoint (text-friendly; Heltava Engine backend plugs in here later)
-    std::string utf8 = WideToUtf8(input), enc;
-    for (unsigned char ch : utf8) {
-      if (isalnum(ch) || ch == '-' || ch == '_' || ch == '.' || ch == '~') enc += (char)ch;
-      else if (ch == ' ') enc += '+';
-      else { char buf[4]; snprintf(buf, sizeof(buf), "%%%02X", ch); enc += buf; }
-    }
-    url = L"https://duckduckgo.com/html/?q=" + Utf8ToWide(enc);
+  if (input == L"about:home" || input == L"heltava://home") { PushEntry(pos, { L"about:home", L"Heltava Home", L"" }); return; }
+  if (StartsWithI(input, L"heltava://search")) { size_t q = input.find(L"q="); DoSearch(q == std::wstring::npos ? L"" : UrlDecode(input.substr(q + 2)), pos); return; }
+  if (StartsWithI(input, L"http://") || StartsWithI(input, L"https://")) {
+    SetWindowText(g_status, (L"Loading " + input + L"\u2026").c_str());
+    auto* result = new FetchResult{ ++g_fetchSeq, pos, input, L"", L"" };
+    std::thread([result]() {
+      std::wstring title, text, err;
+      if (FetchUrl(result->url, title, text, err)) { result->title = title.empty() ? result->url : title; result->text = text; }
+      else result->text = L"Could not load this page.\r\n\r\n" + err + L"\r\n\r\nCheck the address, your connection, and try again.";
+      PostMessage(g_main, WM_FETCH_DONE, 0, (LPARAM)result);
+    }).detach();
+    return;
   }
-  SetWindowText(g_status, (L"Loading " + url + L"…").c_str());
-  auto* result = new FetchResult{ ++g_fetchSeq, pos, url, L"", L"" };
-  std::thread([result]() {
-    std::wstring title, text, err;
-    if (FetchUrl(result->url, title, text, err)) { result->title = title.empty() ? result->url : title; result->text = text; }
-    else result->text = L"Could not load this page.\r\n\r\n" + err + L"\r\n\r\nCheck the address, your connection, and try again.";
-    PostMessage(g_main, WM_FETCH_DONE, 0, (LPARAM)result);
-  }).detach();
+  if (input.find(L'.') != std::wstring::npos && input.find(L' ') == std::wstring::npos) { Navigate(L"https://" + input); return; }
+  DoSearch(input, pos);
+}
+static void OpenSelectedResult() {
+  Entry* e = CurrentEntry(); if (!e || !e->isSearch) return;
+  LRESULT sel = SendMessage(g_results, LB_GETCURSEL, 0, 0);
+  if (sel >= 0 && sel < (LRESULT)e->results.size()) Navigate(e->results[sel].url);
+}
+static void RebuildTiles();
+static void PinCurrent() {
+  Entry* e = CurrentEntry();
+  if (!e || !(StartsWithI(e->url, L"https://") || StartsWithI(e->url, L"http://"))) { SetWindowText(g_status, L"Open a web page first, then Pin it (Ctrl+D)."); return; }
+  for (auto& pin : g_pins) if (pin.url == e->url) { SetWindowText(g_status, L"Already pinned."); return; }
+  g_pins.push_back({ e->title.empty() ? HostOf(e->url) : e->title, e->url });
+  SavePins(); RebuildTiles();
+  SetWindowText(g_status, (L"Pinned: " + g_pins.back().title).c_str());
 }
 static void NewTab(const std::wstring& url = L"about:home") {
   g_tabList.push_back(Tab());
@@ -187,26 +397,66 @@ static void NewTab(const std::wstring& url = L"about:home") {
   SendMessage(g_tabs, TCM_SETCURSEL, pos, 0);
   Navigate(url);
 }
-static LRESULT CALLBACK AddrSubclass(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
-  if (msg == WM_KEYDOWN && wp == VK_RETURN) { wchar_t buf[4096]; GetWindowText(hwnd, buf, 4096); Navigate(buf); return 0; }
+static LRESULT CALLBACK EditEnterSubclass(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+  if (msg == WM_KEYDOWN && wp == VK_RETURN) { Navigate(GetText(hwnd)); return 0; }
   return DefSubclassProc(hwnd, msg, wp, lp);
 }
+static LRESULT CALLBACK ResultsSubclass(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+  if (msg == WM_KEYDOWN && wp == VK_RETURN) { OpenSelectedResult(); return 0; }
+  return DefSubclassProc(hwnd, msg, wp, lp);
+}
+static HWND MakeButton(HWND parent, int id, const wchar_t* text) {
+  HWND h = CreateWindow(L"BUTTON", text, WS_CHILD | WS_VISIBLE | BS_FLAT, 0, 0, 10, 10, parent, (HMENU)(INT_PTR)id, g_inst, nullptr);
+  SendMessage(h, WM_SETFONT, (WPARAM)g_font, TRUE); return h;
+}
+static void RebuildTiles() {
+  for (HWND h : g_tileBtns) DestroyWindow(h);
+  for (HWND h : g_tileDelBtns) DestroyWindow(h);
+  g_tileBtns.clear(); g_tileDelBtns.clear();
+  for (size_t i = 0; i < g_pins.size(); i++) {
+    HWND tile = CreateWindow(L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 0, 0, 10, 10, g_main, (HMENU)(INT_PTR)(ID_TILE_BASE + i), g_inst, nullptr);
+    HWND del = CreateWindow(L"BUTTON", L"\u00D7", WS_CHILD | WS_VISIBLE | BS_FLAT, 0, 0, 10, 10, g_main, (HMENU)(INT_PTR)(ID_TILEDEL_BASE + i), g_inst, nullptr);
+    SendMessage(del, WM_SETFONT, (WPARAM)g_font, TRUE);
+    g_tileBtns.push_back(tile); g_tileDelBtns.push_back(del);
+  }
+  ApplyView(); Layout(g_main);
+}
 static void Layout(HWND hwnd) {
-  RECT r; GetClientRect(hwnd, &r); int w = r.right;
-  MoveWindow(g_tabs, 0, 0, w - 64, 30, TRUE);
-  MoveWindow(GetDlgItem(hwnd, ID_NEW), w - 62, 2, 28, 26, TRUE);
-  MoveWindow(GetDlgItem(hwnd, ID_CLOSE), w - 32, 2, 28, 26, TRUE);
+  if (!hwnd) return;
+  RECT r; GetClientRect(hwnd, &r); int w = r.right, h = r.bottom;
+  MoveWindow(g_tabs, 0, 0, w - 112, 30, TRUE);
+  MoveWindow(GetDlgItem(hwnd, ID_NEW), w - 110, 2, 28, 26, TRUE);
+  MoveWindow(GetDlgItem(hwnd, ID_CLOSE), w - 80, 2, 28, 26, TRUE);
+  MoveWindow(GetDlgItem(hwnd, ID_PINBTN), w - 50, 2, 46, 26, TRUE);
   int y = 34;
   MoveWindow(g_back, 4, y, 34, 26, TRUE); MoveWindow(g_fwd, 40, y, 34, 26, TRUE);
   MoveWindow(GetDlgItem(hwnd, ID_RELOAD), 76, y, 34, 26, TRUE); MoveWindow(GetDlgItem(hwnd, ID_HOME), 112, y, 34, 26, TRUE);
   MoveWindow(g_addr, 150, y + 1, w - 196, 24, TRUE); MoveWindow(GetDlgItem(hwnd, ID_GO), w - 44, y, 40, 26, TRUE);
-  int statusH = 22;
-  MoveWindow(g_content, 0, y + 32, w, r.bottom - (y + 32) - statusH, TRUE);
+  int contentY = y + 32, contentH = h - contentY - 22;
+  if (g_view == VIEW_HOME) {
+    int colW = w >= 780 ? 720 : (w - 32 > 0 ? w - 32 : w);
+    int x0 = (w - colW) / 2; if (x0 < 8) x0 = 8;
+    MoveWindow(g_homeTitle, x0, contentY + 26, colW, 40, TRUE);
+    MoveWindow(g_homeTag, x0, contentY + 70, colW, 20, TRUE);
+    MoveWindow(g_homeSearch, x0, contentY + 104, colW - 100, 34, TRUE);
+    MoveWindow(g_homeGo, x0 + colW - 92, contentY + 104, 92, 34, TRUE);
+    MoveWindow(g_homePinsLabel, x0, contentY + 158, colW, 20, TRUE);
+    int cols = colW >= 620 ? 3 : 2;
+    int tileW = (colW - (cols - 1) * 10) / cols, tileH = 62, y0 = contentY + 186;
+    for (size_t i = 0; i < g_tileBtns.size(); i++) {
+      int tx = x0 + (int)(i % cols) * (tileW + 10), ty = y0 + (int)(i / cols) * (tileH + 10);
+      MoveWindow(g_tileBtns[i], tx, ty, tileW, tileH, TRUE);
+      MoveWindow(g_tileDelBtns[i], tx + tileW - 24, ty + 4, 20, 20, TRUE);
+    }
+    int rows = g_pins.empty() ? 0 : (int)((g_pins.size() + cols - 1) / cols);
+    MoveWindow(g_homeHint, x0, y0 + rows * (tileH + 10) + 10, colW, 20, TRUE);
+  } else if (g_view == VIEW_SEARCH) {
+    MoveWindow(g_results, 0, contentY, w, contentH - 92, TRUE);
+    MoveWindow(g_snippet, 0, contentY + contentH - 88, w, 88, TRUE);
+  } else {
+    MoveWindow(g_content, 0, contentY, w, contentH, TRUE);
+  }
   SendMessage(g_status, WM_SIZE, 0, 0);
-}
-static HWND MakeButton(HWND parent, int id, const wchar_t* text, DWORD style = 0) {
-  HWND h = CreateWindow(L"BUTTON", text, WS_CHILD | WS_VISIBLE | BS_FLAT | style, 0, 0, 10, 10, parent, (HMENU)(INT_PTR)id, g_inst, nullptr);
-  SendMessage(h, WM_SETFONT, (WPARAM)g_font, TRUE); return h;
 }
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   switch (msg) {
@@ -214,31 +464,87 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     g_main = hwnd;
     g_tabs = CreateWindow(WC_TABCONTROL, L"", WS_CHILD | WS_VISIBLE | TCS_FLATBUTTONS, 0, 0, 10, 10, hwnd, (HMENU)ID_TABS, g_inst, nullptr);
     SendMessage(g_tabs, WM_SETFONT, (WPARAM)g_font, TRUE);
-    MakeButton(hwnd, ID_NEW, L"+"); MakeButton(hwnd, ID_CLOSE, L"×");
-    g_back = MakeButton(hwnd, ID_BACK, L"←"); g_fwd = MakeButton(hwnd, ID_FWD, L"→");
-    MakeButton(hwnd, ID_RELOAD, L"⟳"); MakeButton(hwnd, ID_HOME, L"⌂");
+    MakeButton(hwnd, ID_NEW, L"+"); MakeButton(hwnd, ID_CLOSE, L"\u00D7"); MakeButton(hwnd, ID_PINBTN, L"\u2606 Pin");
+    g_back = MakeButton(hwnd, ID_BACK, L"\u2190"); g_fwd = MakeButton(hwnd, ID_FWD, L"\u2192");
+    MakeButton(hwnd, ID_RELOAD, L"\u27F3"); MakeButton(hwnd, ID_HOME, L"\u2302");
     g_addr = CreateWindowEx(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 0, 0, 10, 10, hwnd, (HMENU)ID_ADDR, g_inst, nullptr);
     SendMessage(g_addr, WM_SETFONT, (WPARAM)g_font, TRUE);
-    SetWindowSubclass(g_addr, AddrSubclass, 1, 0);
+    SetWindowSubclass(g_addr, EditEnterSubclass, 1, 0);
     MakeButton(hwnd, ID_GO, L"Go");
     g_content = CreateWindowEx(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL, 0, 0, 10, 10, hwnd, (HMENU)ID_CONTENT, g_inst, nullptr);
     SendMessage(g_content, WM_SETFONT, (WPARAM)g_fontMono, TRUE);
+    g_results = CreateWindowEx(WS_EX_CLIENTEDGE, L"LISTBOX", L"", WS_CHILD | WS_VSCROLL | LBS_NOTIFY, 0, 0, 10, 10, hwnd, (HMENU)ID_RESULTS, g_inst, nullptr);
+    SendMessage(g_results, WM_SETFONT, (WPARAM)g_font, TRUE);
+    SetWindowSubclass(g_results, ResultsSubclass, 2, 0);
+    g_snippet = CreateWindowEx(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL, 0, 0, 10, 10, hwnd, (HMENU)ID_SNIPPET, g_inst, nullptr);
+    SendMessage(g_snippet, WM_SETFONT, (WPARAM)g_font, TRUE);
+    // Home screen (shell-UI styled): wordmark, tagline, search, pinned tiles.
+    g_homeTitle = CreateWindow(L"STATIC", L"Heltava", WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, hwnd, nullptr, g_inst, nullptr);
+    SendMessage(g_homeTitle, WM_SETFONT, (WPARAM)g_fontTitle, TRUE);
+    g_homeTag = CreateWindow(L"STATIC", L"Your browser. Your experience.", WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, hwnd, nullptr, g_inst, nullptr);
+    SendMessage(g_homeTag, WM_SETFONT, (WPARAM)g_font, TRUE);
+    g_homeSearch = CreateWindowEx(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 0, 0, 10, 10, hwnd, (HMENU)ID_HOME_SEARCH, g_inst, nullptr);
+    SendMessage(g_homeSearch, WM_SETFONT, (WPARAM)g_font, TRUE);
+    SetWindowSubclass(g_homeSearch, EditEnterSubclass, 3, 0);
+    SendMessage(g_homeSearch, EM_SETCUEBANNER, TRUE, (LPARAM)L"Search Heltava Engine or type an address");
+    g_homeGo = MakeButton(hwnd, ID_HOME_GO, L"Search");
+    g_homePinsLabel = CreateWindow(L"STATIC", L"PINNED", WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, hwnd, nullptr, g_inst, nullptr);
+    SendMessage(g_homePinsLabel, WM_SETFONT, (WPARAM)g_font, TRUE);
+    g_homeHint = CreateWindow(L"STATIC", L"Pin the current page with the \u2606 Pin button or Ctrl+D. Remove a pin with its \u00D7.", WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, hwnd, nullptr, g_inst, nullptr);
+    SendMessage(g_homeHint, WM_SETFONT, (WPARAM)g_font, TRUE);
     g_status = CreateWindow(STATUSCLASSNAME, L"", WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, hwnd, (HMENU)ID_STATUS, g_inst, nullptr);
+    HWND themed[] = { g_tabs, g_status, g_results };
+    for (HWND h : themed) SetWindowTheme(h, L"DarkMode_Explorer", nullptr);
+    LoadPins(); RebuildTiles();
     NewTab();
     return 0;
   }
   case WM_SIZE: Layout(hwnd); return 0;
-  case WM_CTLCOLOREDIT: case WM_CTLCOLORSTATIC: {
+  case WM_CTLCOLOREDIT: case WM_CTLCOLORSTATIC: case WM_CTLCOLORLISTBOX: {
     HDC dc = (HDC)wp; SetTextColor(dc, RGB(233, 233, 234)); SetBkColor(dc, RGB(23, 24, 26)); return (LRESULT)g_editBrush;
+  }
+  case WM_DRAWITEM: {
+    LPDRAWITEMSTRUCT dis = (LPDRAWITEMSTRUCT)lp;
+    if (dis->CtlID >= (UINT)ID_TILE_BASE && dis->CtlID < (UINT)(ID_TILE_BASE + (int)g_pins.size())) {
+      const Pin& pin = g_pins[dis->CtlID - ID_TILE_BASE];
+      bool pressed = (dis->itemState & ODS_SELECTED) != 0;
+      HBRUSH bg = CreateSolidBrush(pressed ? RGB(46, 47, 52) : RGB(29, 30, 33));
+      FillRect(dis->hDC, &dis->rcItem, bg); DeleteObject(bg);
+      HBRUSH border = CreateSolidBrush(RGB(58, 59, 65));
+      FrameRect(dis->hDC, &dis->rcItem, border); DeleteObject(border);
+      RECT accent = dis->rcItem; accent.right = accent.left + 3;
+      HBRUSH acc = CreateSolidBrush(RGB(79, 140, 255)); FillRect(dis->hDC, &accent, acc); DeleteObject(acc);
+      SetBkMode(dis->hDC, TRANSPARENT);
+      SelectObject(dis->hDC, g_font);
+      RECT tr = dis->rcItem; tr.left += 12; tr.top += 9; tr.right -= 26;
+      SetTextColor(dis->hDC, RGB(233, 233, 234));
+      DrawText(dis->hDC, pin.title.c_str(), -1, &tr, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+      RECT hr = dis->rcItem; hr.left += 12; hr.top += 32; hr.right -= 26;
+      SetTextColor(dis->hDC, RGB(156, 157, 164));
+      std::wstring host = HostOf(pin.url);
+      DrawText(dis->hDC, host.c_str(), -1, &hr, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+      return TRUE;
+    }
+    break;
   }
   case WM_COMMAND: {
     int id = LOWORD(wp);
-    wchar_t buf[4096];
-    if (id == ID_GO) { GetWindowText(g_addr, buf, 4096); Navigate(buf); }
+    if (id >= ID_TILE_BASE && id < ID_TILE_BASE + (int)g_pins.size()) { Navigate(g_pins[id - ID_TILE_BASE].url); return 0; }
+    if (id >= ID_TILEDEL_BASE && id < ID_TILEDEL_BASE + (int)g_pins.size()) {
+      g_pins.erase(g_pins.begin() + (id - ID_TILEDEL_BASE)); SavePins(); RebuildTiles(); ShowEntry(); return 0;
+    }
+    if (id == ID_RESULTS) {
+      if (HIWORD(wp) == LBN_DBLCLK) OpenSelectedResult();
+      else if (HIWORD(wp) == LBN_SELCHANGE) UpdateSnippet();
+      return 0;
+    }
+    if (id == ID_GO) Navigate(GetText(g_addr));
+    else if (id == ID_HOME_GO) Navigate(GetText(g_homeSearch));
     else if (id == ID_NEW) NewTab();
+    else if (id == ID_PINBTN || id == IDM_PIN) PinCurrent();
     else if (id == ID_CLOSE) { int pos = CurrentTab(); if (g_tabList.size() > 1 && pos >= 0) { g_tabList.erase(g_tabList.begin() + pos); SendMessage(g_tabs, TCM_DELETEITEM, pos, 0); SendMessage(g_tabs, TCM_SETCURSEL, pos > 0 ? pos - 1 : 0, 0); ShowEntry(); } }
     else if (id == ID_HOME) Navigate(L"about:home");
-    else if (id == ID_RELOAD) { int pos = CurrentTab(); if (pos >= 0 && g_tabList[pos].idx >= 0) Navigate(g_tabList[pos].hist[g_tabList[pos].idx].url); }
+    else if (id == ID_RELOAD) { Entry* e = CurrentEntry(); if (e) Navigate(e->url); }
     else if (id == ID_BACK) { int pos = CurrentTab(); if (pos >= 0 && g_tabList[pos].idx > 0) { g_tabList[pos].idx--; ShowEntry(); } }
     else if (id == ID_FWD) { int pos = CurrentTab(); if (pos >= 0 && g_tabList[pos].idx + 1 < (int)g_tabList[pos].hist.size()) { g_tabList[pos].idx++; ShowEntry(); } }
     else if (id == IDM_NEW_TAB) NewTab();
@@ -252,8 +558,11 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   }
   case WM_FETCH_DONE: {
     auto* result = (FetchResult*)lp;
-    if (result->tabPos >= 0 && result->tabPos < (int)g_tabList.size())
-      PushEntry(result->tabPos, { result->url, result->title, result->text });
+    if (result->tabPos >= 0 && result->tabPos < (int)g_tabList.size()) {
+      Entry e; e.url = result->url; e.title = result->title; e.text = result->text;
+      e.isSearch = result->isSearch && !result->results.empty(); e.results = result->results; e.source = result->source;
+      PushEntry(result->tabPos, e);
+    }
     delete result; return 0;
   }
   case WM_DESTROY: PostQuitMessage(0); return 0;
@@ -266,13 +575,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int show) {
   InitCommonControlsEx(&icc);
   g_font = CreateFont(-13, 0, 0, 0, FW_NORMAL, 0, 0, 0, 0, 0, 0, 0, 0, L"Segoe UI");
   g_fontMono = CreateFont(-13, 0, 0, 0, FW_NORMAL, 0, 0, 0, 0, 0, 0, 0, 0, L"Consolas");
+  g_fontTitle = CreateFont(-30, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, 0, 0, 0, 0, 0, L"Segoe UI");
   g_bgBrush = CreateSolidBrush(RGB(20, 21, 23)); g_editBrush = CreateSolidBrush(RGB(23, 24, 26));
   WNDCLASS wc{}; wc.lpfnWndProc = WndProc; wc.hInstance = inst; wc.lpszClassName = L"HeltavaMain";
   wc.hbrBackground = g_bgBrush; wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.hIcon = LoadIcon(inst, MAKEINTRESOURCE(1));
   RegisterClass(&wc);
-  HWND hwnd = CreateWindow(L"HeltavaMain", L"Heltava — Native Preview", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1080, 720, nullptr, nullptr, inst, nullptr);
-  ACCEL accels[] = { { (BYTE)(FCONTROL | FVIRTKEY), 'T', IDM_NEW_TAB }, { (BYTE)(FCONTROL | FVIRTKEY), 'W', IDM_CLOSE_TAB }, { (BYTE)(FCONTROL | FVIRTKEY), 'L', IDM_FOCUS_ADDR } };
-  HACCEL accelTable = CreateAcceleratorTable(accels, 3);
+  HWND hwnd = CreateWindow(L"HeltavaMain", L"Heltava \u2014 Native Preview", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1080, 720, nullptr, nullptr, inst, nullptr);
+  ACCEL accels[] = { { (BYTE)(FCONTROL | FVIRTKEY), 'T', IDM_NEW_TAB }, { (BYTE)(FCONTROL | FVIRTKEY), 'W', IDM_CLOSE_TAB }, { (BYTE)(FCONTROL | FVIRTKEY), 'L', IDM_FOCUS_ADDR }, { (BYTE)(FCONTROL | FVIRTKEY), 'D', IDM_PIN } };
+  HACCEL accelTable = CreateAcceleratorTable(accels, 4);
   ShowWindow(hwnd, show); UpdateWindow(hwnd);
   MSG msg;
   while (GetMessage(&msg, nullptr, 0, 0)) {
