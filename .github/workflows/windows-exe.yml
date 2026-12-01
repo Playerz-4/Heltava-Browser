@@ -27,6 +27,39 @@ jobs:
           name: heltava-native-preview-win64
           path: dist/heltava.exe
           if-no-files-found: error
+      # Alternative: Azure Artifact Signing (~$9.99/mo, own-name cert, fully
+      # automatic via OIDC). Only when SignPath is NOT configured.
+      - name: Azure login (OIDC, when Azure signing configured)
+        if: vars.AZURE_SIGNING_ACCOUNT != '' && vars.SIGNPATH_ORGANIZATION_ID == ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign exe with Azure Artifact Signing (when configured)
+        if: vars.AZURE_SIGNING_ACCOUNT != '' && vars.SIGNPATH_ORGANIZATION_ID == ''
+        uses: azure/trusted-signing-action@v2.0.0
+        with:
+          account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files-folder: dist
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      # HARD GATE: once any signing route is configured, an unsigned or
+      # invalidly-signed exe FAILS the build — no version ships unsigned again.
+      - name: Verify signature (hard gate when signing configured)
+        shell: pwsh
+        env:
+          SIGN_CONFIGURED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' || vars.AZURE_SIGNING_ACCOUNT != '' }}
+        run: |
+          foreach ($f in @("dist\heltava.exe", "dist\heltava-test.exe")) {
+            $s = Get-AuthenticodeSignature $f
+            Write-Host "$f -> $($s.Status)"
+            if ($env:SIGN_CONFIGURED -eq "true" -and $s.Status -ne "Valid") { Write-Host "::error::$f is not validly signed (status: $($s.Status)) - refusing to publish"; exit 1 }
+          }
+          if ($env:SIGN_CONFIGURED -ne "true") { Write-Host "::warning::No signing route configured - shipping UNSIGNED (Windows may block; activate a route in docs/SIGNING.md)" }
       - name: Verify PE and checksum
         run: |
           file dist/heltava.exe
@@ -39,6 +72,9 @@ jobs:
     # Primary Windows build: Microsoft compiler on a real Windows runner —
     # fewer AV false-positives than cross-compiled MinGW for unsigned binaries.
     runs-on: windows-latest
+    permissions:
+      contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: ilammy/msvc-dev-cmd@v1
@@ -47,6 +83,39 @@ jobs:
         run: |
           cmd /c "app\windows\build-msvc.bat" 2>&1 | Tee-Object build-msvc.log
           if ($LASTEXITCODE -ne 0) { Get-Content build-msvc.log | Select-String -Pattern "error" | Select-Object -First 15 | ForEach-Object { Write-Host "::error::$($_.Line -replace '%','%25')" }; exit $LASTEXITCODE }
+      # Alternative: Azure Artifact Signing (~$9.99/mo, own-name cert, fully
+      # automatic via OIDC). Only when SignPath is NOT configured.
+      - name: Azure login (OIDC, when Azure signing configured)
+        if: vars.AZURE_SIGNING_ACCOUNT != '' && vars.SIGNPATH_ORGANIZATION_ID == ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign exe with Azure Artifact Signing (when configured)
+        if: vars.AZURE_SIGNING_ACCOUNT != '' && vars.SIGNPATH_ORGANIZATION_ID == ''
+        uses: azure/trusted-signing-action@v2.0.0
+        with:
+          account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files-folder: dist
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      # HARD GATE: once any signing route is configured, an unsigned or
+      # invalidly-signed exe FAILS the build — no version ships unsigned again.
+      - name: Verify signature (hard gate when signing configured)
+        shell: pwsh
+        env:
+          SIGN_CONFIGURED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' || vars.AZURE_SIGNING_ACCOUNT != '' }}
+        run: |
+          foreach ($f in @("dist\heltava.exe", "dist\heltava-test.exe")) {
+            $s = Get-AuthenticodeSignature $f
+            Write-Host "$f -> $($s.Status)"
+            if ($env:SIGN_CONFIGURED -eq "true" -and $s.Status -ne "Valid") { Write-Host "::error::$f is not validly signed (status: $($s.Status)) - refusing to publish"; exit 1 }
+          }
+          if ($env:SIGN_CONFIGURED -ne "true") { Write-Host "::warning::No signing route configured - shipping UNSIGNED (Windows may block; activate a route in docs/SIGNING.md)" }
       - name: Verify PE and checksum
         shell: pwsh
         run: |

@@ -58,6 +58,27 @@ right-click tabs for pin/duplicate/custom colours.
 Sharp & flat: ≤2px corner radius, 1px borders, compact toolbars, no gradients, no bloated
 controls. Dark charcoal default + Light + System themes and custom accent colours.
 
+## Code signing policy
+Windows builds are Authenticode-signed in CI once a signing route is activated
+(status today: **not yet activated — releases are unsigned and CI says so on every
+build**; activation steps: `docs/SIGNING.md`).
+
+Planned statement (required when SignPath signing goes live): "Free code signing
+provided by SignPath.io, certificate by SignPath Foundation."
+
+- **What gets signed:** `heltava.exe` and `heltava-test.exe` in the
+  `heltava-win64.zip` GitHub Release asset — only binaries built by
+  `.github/workflows/windows-exe.yml` from a release tag of this repository.
+  Local/hand-built binaries are never signed or distributed as releases.
+- **Verification:** after signing, CI runs `Get-AuthenticodeSignature` and fails
+  the build if the status is not `Valid`, so no configured release can ship unsigned.
+- **Team roles:** Authors (commit access), Reviewers (all external PRs reviewed
+  before merge), and Approvers (each SignPath release-signing request approved
+  by hand) — currently all held by the repository owner, Playerz-4.
+- **Privacy:** Heltava transfers no information to other networked systems unless
+  the user explicitly requests it (opening pages/searches they type). Details:
+  `docs/PRIVACY_AND_SECURITY.md`.
+
 ## Architecture & docs
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — stack decision (why a mozilla-central fork, why not Electron/Tauri/CEF)
 - [`docs/GECKO_INTEGRATION_PLAN.md`](docs/GECKO_INTEGRATION_PLAN.md) · [`docs/ROADMAP.md`](docs/ROADMAP.md)
