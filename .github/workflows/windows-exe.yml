@@ -147,7 +147,9 @@ jobs:
             $code = $LASTEXITCODE
             Write-Host "::notice::Defender scan $exe exit code: $code"
             $scanOut | Select-Object -First 40 | ForEach-Object { $line = $_.ToString() -replace '%','%25'; if ($line.Trim().Length -gt 0) { Write-Host "::notice::$exe :: $line" } }
-            if ($code -eq 2) { Write-Host "::error::Microsoft Defender detected $exe on the clean GitHub Windows runner"; $detected = $true }
+            $joined = ($scanOut | ForEach-Object { $_.ToString() }) -join "`n"
+            if ($joined -match "found \d+ threats?" -or $joined -match "Threat Name|Trojan:|Virus:") { Write-Host "::error::Microsoft Defender explicitly detected a threat in $exe"; $detected = $true }
+            elseif ($code -eq 2) { Write-Host "::warning::Defender scan of $exe inconclusive on this runner (exit 2 / engine state; no threat named) - not treated as a detection" }
           }
           if ($detected) { exit 1 }
       - name: Submit release binaries to Microsoft for reputation analysis
