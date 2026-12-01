@@ -1,0 +1,1 @@
+# accounts/ — Heltava Account. 0.1 ships ONLY `mock-auth.js` (clearly labelled local prototype). Production requires a real server — see `docs/ACCOUNT_SYSTEM.md`. Passwords are never stored in plaintext even in the mock (salted hash).

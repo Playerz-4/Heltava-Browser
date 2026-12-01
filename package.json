@@ -1,0 +1,3 @@
+{ "name": "heltava-browser", "version": "0.1.0-alpha", "private": true, "type": "module",
+  "description": "Heltava Browser — sharp, flat, Gecko-based browser (0.1 Alpha prototype shell)",
+  "scripts": { "start": "python3 -m http.server 8000 --bind 0.0.0.0", "test": "node --test tests/heltava.test.mjs" } }
