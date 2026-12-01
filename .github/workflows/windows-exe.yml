@@ -1,0 +1,21 @@
+name: Windows exe (native preview)
+on:
+  workflow_dispatch:
+  push: { paths: ['app/windows/**', '.github/workflows/windows-exe.yml'] }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LLVM-MinGW
+        run: |
+          curl -sL -o /tmp/llvm-mingw.tar.xz https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64.tar.xz
+          tar -xf /tmp/llvm-mingw.tar.xz -C /tmp
+          echo "/tmp/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64/bin" >> "$GITHUB_PATH"
+      - name: Build heltava.exe (native preview — not the Gecko build)
+        run: ./app/windows/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: heltava-native-preview-win64
+          path: dist/heltava.exe
+          if-no-files-found: error
