@@ -1,0 +1,3 @@
+# Populated by engine/build.sh on first successful source fetch (hg id / git rev-parse HEAD).
+# Empty on purpose: no Gecko source has been fetched yet. Do not invent a revision.
+UNFETCHED

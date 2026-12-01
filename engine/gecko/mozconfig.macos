@@ -1,0 +1,4 @@
+. $topsrcdir/browser/config/mozconfigs/macosx64/common-macosx64
+. $topsrcdir/heltava-mozconfig.common
+ac_add_options --target=x86_64-apple-darwin
+mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-heltava-macos

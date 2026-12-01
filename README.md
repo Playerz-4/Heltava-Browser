@@ -7,7 +7,7 @@ MPL-2.0) — not Chromium, and not a Firefox reskin. Heltava has its own interfa
 search engine (**Heltava Engine** — traditional results, no AI answers), extension format
 (**`.helx`**), account system (**Heltava Account**) and update infrastructure.
 
-> ### ⚠ Status: 0.1.0 Alpha — interface & architecture prototype
+> ### ⚠ Status: 0.2.0 Alpha — interface prototype + Gecko fork skeleton (not yet compiled)
 > This release is the browser **shell**: window, tabs, toolbar, omnibox, homepage, settings,
 > themes, setup wizard and account UI, built in vanilla HTML/CSS/JS — the same technology as
 > Firefox's own UI, so it ports directly into the future mozilla-central fork.
@@ -15,6 +15,16 @@ search engine (**Heltava Engine** — traditional results, no AI answers), exten
 > load in an iframe viewport (with its limits, labelled in-app). The staged plan is in
 > [`docs/GECKO_INTEGRATION_PLAN.md`](docs/GECKO_INTEGRATION_PLAN.md). We will never claim an
 > independently developed rendering engine — Heltava uses Gecko and says so.
+
+## Build the real (Gecko) browser — skeleton
+```bash
+./engine/build.sh --dry-run     # validate the mozilla-central overlay (no download/compile)
+npm run gecko:validate          # structural tests for the fork skeleton
+# On a suitable build machine (50GB+ disk, 16GB+ RAM, Mozilla toolchain):
+./engine/build.sh --fetch-only --platform windows-x64
+./engine/build.sh --platform windows-x64
+```
+See `engine/README.md`. No Gecko binary exists yet — the dry run says so, and so do we.
 
 ## Run the prototype
 ```bash
@@ -42,7 +52,7 @@ right-click tabs for pin/duplicate/custom colours.
 | Updater (Stable/Beta/Nightly, semver) | ✅ Logic · ❌ no update endpoint configured |
 | Private browsing | ✅ Private tabs (no history) · Full private windows need Gecko |
 | Tracking protection, permissions, HTTPS, credential store | 📐 Designed (`docs/PRIVACY_AND_SECURITY.md`) — Gecko-build features |
-| **Gecko engine** | ❌ **Not started in code** — fork plan in `docs/GECKO_INTEGRATION_PLAN.md` |
+| **Gecko engine** | 🧱 **Fork skeleton built** (`engine/`: pinned ESR128, mozconfigs, branding/prefs/component overlay, build drivers, dry-run validated) · ❌ source not fetched/compiled — needs a 50GB+/16GB+ build machine, `./engine/build.sh` |
 
 ## Design language
 Sharp & flat: ≤2px corner radius, 1px borders, compact toolbars, no gradients, no bloated

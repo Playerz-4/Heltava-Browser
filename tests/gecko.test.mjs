@@ -1,0 +1,50 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+
+const read = p => readFileSync(p, "utf8");
+test("gecko pin is an ESR branch with honest unfetched revision", () => {
+  const pin = JSON.parse(read("engine/gecko/PINNED_VERSION.json"));
+  assert.match(pin.esrBranch, /esr/); assert.ok(pin.sourceHg.includes("hg.mozilla.org"));
+  assert.match(read("engine/gecko/REVISION.lock"), /UNFETCHED/);
+});
+test("mozconfigs use Heltava branding and disable Mozilla updater/telemetry", () => {
+  const common = read("engine/gecko/mozconfig.common");
+  assert.match(common, /--with-branding=browser\/branding\/heltava/);
+  assert.match(common, /--disable-updater/); assert.match(common, /--disable-telemetry/);
+  for (const p of ["windows-x64", "linux-x64", "macos"]) assert.ok(existsSync(`engine/gecko/mozconfig.${p}`), p);
+});
+test("branding overlay has identity, icons and no Firefox app id", () => {
+  const conf = read("engine/gecko/overlay/browser/branding/heltava/configure.sh");
+  assert.match(conf, /MOZ_APP_NAME=heltava/); assert.ok(!conf.includes("{ec8030f7-c20a-464f-9b0e-13a3a9e97384}"), "must not reuse Firefox GUID");
+  for (const s of [16, 32, 48, 64, 128, 256]) assert.ok(readFileSync(`engine/gecko/overlay/browser/branding/heltava/content/default${s}.png`).subarray(1, 4).toString() === "PNG");
+  assert.match(read("engine/gecko/overlay/browser/branding/heltava/locales/en-US/brand.ftl"), /-brand-short-name = Heltava/);
+});
+test("default prefs: Heltava home, no telemetry/AI/pocket, HTTPS + tracking protection", () => {
+  const prefs = read("engine/gecko/overlay/browser/app/profile/heltava.js");
+  for (const needle of ['about:heltava-home', '"toolkit.telemetry.enabled", false', '"browser.ml.chat.enabled", false', '"extensions.pocket.enabled", false', '"dom.security.https_only_mode", true', 'Heltava Engine'])
+    assert.ok(prefs.includes(needle), needle);
+});
+test("Heltava Engine search extension is valid and clearly placeholder", () => {
+  const m = JSON.parse(read("engine/gecko/overlay/browser/components/search/extensions/heltava/manifest.json"));
+  assert.equal(m.chrome_settings_overrides.search_provider.name, "Heltava Engine");
+  assert.ok(m.chrome_settings_overrides.search_provider.search_url.includes(".example"), "placeholder endpoint must stay .example until backend exists");
+});
+test("apply_overlay.py dry-run works on a skeleton tree and is honest without python-gecko", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "heltava-mc-"));
+  try {
+    mkdirSync(join(tmp, "browser/branding"), { recursive: true });
+    mkdirSync(join(tmp, "browser/app/profile"), { recursive: true });
+    writeFileSync(join(tmp, "mach"), ""); writeFileSync(join(tmp, "browser/app/profile/firefox.js"), "// skeleton\n");
+    const out = execFileSync("python3", ["engine/scripts/apply_overlay.py", "--source", tmp, "--dry-run", "--allow-skeleton"], { encoding: "utf8" });
+    assert.match(out, /DRY-RUN OK/); assert.match(out, /mozilla-esr128/);
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+});
+test("apply_overlay.py refuses a non-mozilla-central target", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "heltava-notmc-"));
+  try { assert.throws(() => execFileSync("python3", ["engine/scripts/apply_overlay.py", "--source", tmp], { encoding: "utf8", stdio: "pipe" })); }
+  finally { rmSync(tmp, { recursive: true, force: true }); }
+});

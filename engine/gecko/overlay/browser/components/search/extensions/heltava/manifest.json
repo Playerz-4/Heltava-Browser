@@ -1,0 +1,15 @@
+{
+  "manifest_version": 2,
+  "name": "Heltava Engine",
+  "description": "Heltava Engine — traditional search results. No AI-generated answers.",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "heltava-engine@search.heltava" } },
+  "chrome_settings_overrides": {
+    "search_provider": {
+      "name": "Heltava Engine",
+      "search_url": "https://search.heltava.example/search?q={searchTerms}",
+      "keyword": "@heltava",
+      "favicon_url": "https://search.heltava.example/favicon.ico"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Heltava start page (about:heltava-home). Registration: see ../ABOUT_PAGES.md.
+     Production version ports interface/js home (search box + shortcuts) and queries
+     SearchService; this skeleton is the in-tree landing page, not a web mockup. -->
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head><title>Heltava</title><link rel="stylesheet" href="chrome://browser/content/heltava/heltavaPages.css"/></head>
+  <body>
+    <span class="logo">H</span>
+    <h1>Heltava</h1><p>Your browser. Your experience.</p>
+    <p>Search uses Heltava Engine (traditional results, no AI answers) via the
+       default search engine configured in <code>heltava.js</code>.</p>
+    <!-- TODO(esr128-port): wire search form to SearchService.loadSearchURL; shortcuts to Places/bookmarks. -->
+  </body>
+</html>

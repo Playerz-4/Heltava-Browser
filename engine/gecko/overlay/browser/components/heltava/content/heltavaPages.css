@@ -1,0 +1,3 @@
+/* Shared style for about:heltava-* pages. Sharp/flat tokens (see heltavaChrome.css). */
+body { font-family: system-ui, "Segoe UI", Arial, sans-serif; background: #141517; color: #e9e9ea; margin: 40px; }
+a { color: #4f8cff; } .logo { background:#4f8cff; color:#fff; font-weight:800; padding:10px 14px; display:inline-block; }

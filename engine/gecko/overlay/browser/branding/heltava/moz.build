@@ -1,0 +1,3 @@
+# Skeleton moz.build for Heltava branding. Completed/verified against the pinned
+# mozilla-esr128 tree on first fetch (asset file lists differ slightly per ESR).
+JAR_MANIFESTS += ["jar.mn"]

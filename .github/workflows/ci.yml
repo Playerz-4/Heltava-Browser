@@ -8,7 +8,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
-      - run: node --test tests/heltava.test.mjsheltava.test.mjs
+      - run: node --test tests/heltava.test.mjs tests/gecko.test.mjs
       - name: Syntax-check all modules
         run: node -e "import('node:fs').then(async fs=>{const {execSync}=await import('node:child_process');for(const f of fs.readdirSync('.', {recursive:true}).filter(f=>String(f).endsWith('.js')||String(f).endsWith('.mjs'))) execSync('node --check '+f,{stdio:'inherit'})})"
   prototype-package:
@@ -20,6 +20,5 @@ jobs:
         run: zip -r heltava-0.1.0-alpha-prototype.zip index.html core interface accounts search extensions downloads updater resources README.md LICENSE docs
       - uses: actions/upload-artifact@v4
         with: { name: heltava-prototype, path: heltava-0.1.0-alpha-prototype.zip }
-# NOTE: No Gecko build job exists yet. Building Gecko requires a mozilla-central
-# checkout + mach + platform SDKs. That job is added only when the Gecko build
-# environment is established — see docs/GECKO_INTEGRATION_PLAN.md. Do not fake it.
+# Gecko compilation runs only via the manual gecko.yml workflow on a self-hosted
+# runner with the full Mozilla toolchain. Standard CI validates the overlay/skeleton.

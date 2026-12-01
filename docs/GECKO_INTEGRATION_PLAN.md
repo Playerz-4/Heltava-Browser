@@ -1,6 +1,12 @@
 # Gecko Integration Plan (read before claiming any engine work)
 
-## Current status: NOT STARTED in code. 0.1 Alpha is a UI/architecture prototype only.
+## Current status: 0.2 skeleton implemented (engine/). Source NOT yet fetched/compiled.
+Done: pinned mozilla-esr128, platform mozconfigs, `browser/branding/heltava` overlay,
+default prefs, `browser/components/heltava` skeleton (about pages, chrome CSS, JS modules),
+Heltava Engine search-extension skeleton, `apply_overlay.py` + `build.sh/.ps1`, manual
+self-hosted GitHub Actions workflow (`.github/workflows/gecko.yml`), dry-run validation in CI.
+Next (needs a suitable build machine): `./engine/build.sh --fetch-only` then `--platform …`,
+record the real revision in `engine/gecko/REVISION.lock`, complete `ABOUT_PAGES.md` patch points.
 
 ## Why a mozilla-central fork
 Gecko is not distributed as a stable embeddable desktop SDK. Shipping a Gecko browser means
@@ -9,7 +15,7 @@ building mozilla-central (as Firefox, LibreWolf, Zen etc. do) and replacing bran
 ## Phases
 1. **0.1 Alpha (now)** — Interface prototype in HTML/CSS/JS (Firefox-UI-compatible tech), tab/
    settings/setup/account/extension designs, test harness, CI. No Gecko binary.
-2. **0.2** — Establish the build: clone mozilla-central (pinned ESR revision), `mach bootstrap`
+2. **0.2 (skeleton done, build pending)** — Establish the build: clone mozilla-central (pinned ESR revision), `mach bootstrap`
    on Windows x64 (Visual Studio toolchain, ~30 GB+ disk, hours of build time), produce a stock
    unbranded build (`--enable-application=browser`, Mozilla branding off) in CI with caching.
    Prerequisite: dedicated build machine/runner — a laptop-class CI job cannot do this reliably.

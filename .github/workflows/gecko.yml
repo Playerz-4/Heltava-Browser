@@ -1,0 +1,29 @@
+name: Gecko build (manual, self-hosted)
+# Real Gecko compilation needs 50GB+ disk, 16GB+ RAM and the Mozilla toolchain.
+# It therefore runs ONLY on manual dispatch, on a self-hosted runner labelled
+# [self-hosted, heltava-gecko]. The validate job below runs anywhere and never
+# claims a build happened.
+on:
+  workflow_dispatch:
+    inputs:
+      platform: { description: Platform, type: choice, options: [linux-x64, windows-x64, macos], default: linux-x64 }
+jobs:
+  validate-skeleton:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: npm run gecko:validate
+      - run: ./engine/build.sh --dry-run
+  build:
+    needs: validate-skeleton
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, heltava-gecko]
+    timeout-minutes: 600
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned ESR, apply overlay, mach build
+        run: ./engine/build.sh --platform ${{ inputs.platform }}
+      - uses: actions/upload-artifact@v4
+        with: { name: heltava-gecko-${{ inputs.platform }}, path: ../mozilla-esr128/obj-heltava-*/dist/*, if-no-files-found: warn }

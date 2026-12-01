@@ -1,0 +1,5 @@
+browser.jar:
+        content/browser/heltava/heltavaHome.xhtml        (content/heltavaHome.xhtml)
+        content/browser/heltava/heltavaSettings.xhtml    (content/heltavaSettings.xhtml)
+        content/browser/heltava/heltavaChrome.css        (content/heltavaChrome.css)
+        content/browser/heltava/heltavaPages.css         (content/heltavaPages.css)
