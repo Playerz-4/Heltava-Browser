@@ -7,6 +7,11 @@ Microsoft lists exactly these causes for this message; Smart App
 Control blocks unknown UNSIGNED apps with no per-app exception
 (developer fix: code signing - being set up, see docs/SIGNING.md).
 
+EVERY NEW VERSION = NEW UNKNOWN FILE: if you unblocked/allowed 1.2.x and
+a newer build is blocked again, that is expected - repeat the step once
+per version. Easiest: double-click Run-Heltava.cmd in the extracted
+folder (unblocks + launches). Or manually:
+
 RUN THIS 2-MINUTE SPLIT TEST (zip contains both files):
 1. Delete ALL old Heltava copies. Download the LATEST heltava-win64.zip
    from https://github.com/Playerz-4/heltava-browser/releases
