@@ -3,8 +3,9 @@ permissions: { contents: write }
 on:
   workflow_dispatch:
   push:
-    paths: ['app/windows/**', '.github/workflows/windows-exe.yml']
+    branches: ['**']
     tags: ['v*']
+    paths: ['app/windows/**', '.github/workflows/windows-exe.yml']
 jobs:
   build:
     runs-on: ubuntu-latest
