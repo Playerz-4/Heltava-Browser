@@ -17,13 +17,24 @@ export function createAccountServer({ dataFile = null } = {}) {
   if (!db.sync) db.sync = {};
   const save = () => { if (dataFile) writeFileSync(dataFile, JSON.stringify(db, null, 2)); };
   const attempts = new Map(); // ip -> [timestamps] (basic login rate limit: 10 / 5 min)
-  const send = (res, code, obj) => { res.writeHead(code, { "content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "content-type,authorization", "access-control-allow-methods": "GET,POST,OPTIONS" }); res.end(JSON.stringify(obj)); };
+  const MAX_BODY = 65536; // 64KB — auth/sync payloads are small; anything bigger is abuse
+  const send = (res, code, obj) => { res.writeHead(code, { "content-type": "application/json", "x-content-type-options": "nosniff", "cache-control": "no-store", "referrer-policy": "no-referrer", "access-control-allow-origin": "*", "access-control-allow-headers": "content-type,authorization", "access-control-allow-methods": "GET,POST,OPTIONS" }); res.end(JSON.stringify(obj)); };
+  const readBody = req => new Promise((resolve, reject) => { const chunks = []; let size = 0, tooLarge = false; req.on("data", c => { size += c.length; if (size > MAX_BODY) tooLarge = true; else if (!tooLarge) chunks.push(c); }); req.on("end", () => tooLarge ? reject(Object.assign(new Error("Request body too large"), { status: 413 })) : resolve(Buffer.concat(chunks).toString())); req.on("error", reject); });
   const server = createServer(async (req, res) => {
     if (req.method === "OPTIONS") return send(res, 204, {});
-    let body = {}; try { body = JSON.parse(Buffer.concat([await new Promise(r => { const c = []; req.on("data", x => c.push(x)); req.on("end", () => r(Buffer.concat(c))); })]).toString() || "{}"); } catch { return send(res, 400, { error: "Invalid JSON" }); }
+    let body = {};
+    if (req.method === "POST" || req.method === "PUT") {
+      try { body = JSON.parse((await readBody(req)) || "{}"); } catch (e) { return send(res, e.status || 400, { error: e.status ? e.message : "Invalid JSON" }); }
+      if (!body || typeof body !== "object" || Array.isArray(body)) return send(res, 400, { error: "JSON object required" });
+    }
     const url = new URL(req.url, "http://localhost");
     if (req.method === "POST" && url.pathname === "/v1/register") {
+      const regList = (attempts.get("reg:" + req.socket.remoteAddress) || []).filter(x => Date.now() - x < 300000);
+      if (regList.length >= 20) return send(res, 429, { error: "Too many registration attempts" });
+      regList.push(Date.now()); attempts.set("reg:" + req.socket.remoteAddress, regList);
       const { email, username, password } = body;
+      if ([email, username, password].some(v => typeof v !== "string")) return send(res, 400, { error: "email, username and password must be strings" });
+      if (password.length > 256) return send(res, 400, { error: "Password too long (max 256)" });
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email || "")) return send(res, 400, { error: "Valid email required" });
       if (!/^[a-zA-Z0-9_]{3,20}$/.test(username || "")) return send(res, 400, { error: "Username must be 3-20 letters, numbers or underscores" });
       if ((password || "").length < 8) return send(res, 400, { error: "Password must be at least 8 characters" });
@@ -37,8 +48,11 @@ export function createAccountServer({ dataFile = null } = {}) {
       if (list.length >= 10) return send(res, 429, { error: "Too many login attempts, try again later" });
       list.push(now); attempts.set(req.socket.remoteAddress, list);
       const { identifier, password } = body;
-      const user = db.users[(identifier || "").toLowerCase()] || Object.values(db.users).find(u => u.email === (identifier || "").toLowerCase());
-      if (!user || !timingSafeEqual(Buffer.from(hashPassword(password || "", user.salt), "hex"), Buffer.from(user.passwordHash, "hex"))) return send(res, 401, { error: "Invalid credentials" });
+      if (typeof identifier !== "string" || typeof password !== "string" || password.length > 256) return send(res, 400, { error: "identifier and password must be strings" });
+      const user = db.users[identifier.toLowerCase()] || Object.values(db.users).find(u => u.email === identifier.toLowerCase());
+      // Always run scrypt (dummy salt for unknown users) so response timing does not reveal account existence.
+      const candidate = hashPassword(password, user ? user.salt : "0".repeat(32));
+      if (!user || !timingSafeEqual(Buffer.from(candidate, "hex"), Buffer.from(user.passwordHash, "hex"))) return send(res, 401, { error: "Invalid credentials" });
       const token = randomBytes(32).toString("hex");
       db.sessions[hashToken(token)] = { username: user.username, expires: now + 7 * 86400000 };
       save(); return send(res, 200, { token, username: user.username, email: user.email });

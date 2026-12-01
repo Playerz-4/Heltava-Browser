@@ -16,18 +16,18 @@ export function loadCorpus(dir = new URL(".", import.meta.url).pathname) {
 }
 export function createSearchServer(docs) {
   const built = buildIndex(docs);
-  const send = (res, code, obj) => { res.writeHead(code, { "content-type": "application/json", "access-control-allow-origin": "*" }); res.end(JSON.stringify(obj)); };
+  const send = (res, code, obj) => { res.writeHead(code, { "content-type": "application/json", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "access-control-allow-origin": "*" }); res.end(JSON.stringify(obj)); };
   return createServer((req, res) => {
     const url = new URL(req.url, "http://localhost");
     if (url.pathname === "/health") return send(res, 200, { service: "heltava-engine-dev", status: "ok", documents: docs.length });
     if (url.pathname === "/v1/search") {
-      const q = url.searchParams.get("q") || "", cat = url.searchParams.get("cat") || "all";
+      const q = (url.searchParams.get("q") || "").slice(0, 256), cat = url.searchParams.get("cat") || "all";
       if (!q.trim()) return send(res, 400, { error: "Missing query parameter q" });
       if (!["all", "images", "videos", "news", "maps"].includes(cat)) return send(res, 400, { error: "Unknown category" });
       return send(res, 200, { query: q, category: cat, engine: "Heltava Engine", aiGeneratedAnswers: false, results: searchIndex(built, q, cat) });
     }
     if (url.pathname === "/v1/suggest") {
-      const q = url.searchParams.get("q") || "";
+      const q = (url.searchParams.get("q") || "").slice(0, 256);
       return send(res, 200, { query: q, suggestions: q ? suggestIndex(built, q) : [] });
     }
     return send(res, 404, { error: "Not found" });
