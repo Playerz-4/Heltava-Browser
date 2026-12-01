@@ -9,7 +9,7 @@ import { TabManager, TAB_COLORS } from "./tabs.js";
 import { LOGO_SVG, EXT_ICONS } from "./icons.js";
 import { mockAuth, ACCOUNT_REQUIRED_FEATURES } from "../../accounts/mock-auth.js";
 import { CATALOG, CATEGORIES as EXT_CATS, INSTALLED_SEED } from "../../extensions/catalog.js";
-import { validateHelxManifest, SAMPLE_MANIFEST } from "../../extensions/manifest.js";
+import { validateHelxManifest, SAMPLE_MANIFEST, manifestToExtension } from "../../extensions/manifest.js";
 import { DownloadManager, fmtBytes } from "../../downloads/manager.js";
 import { Updater } from "../../updater/updater.js";
 import { runSetup } from "./setup.js";
@@ -249,12 +249,17 @@ function extensionsPage(el) {
   <div class="notice warn small"><strong>Extension runtime is not implemented in 0.1 Alpha.</strong> Extensions listed here cannot execute code. Enable/disable and uninstall manage this registry only — nothing is loaded into pages. Format: <code>.helx</code> (ZIP + manifest.json, explicit permissions — see docs/EXTENSION_FORMAT.md).</div>
   <p><a href="heltava://store" id="to-store">Open Extension Store →</a> &nbsp;<label class="check" style="display:inline-flex"><input type="checkbox" id="dev" ${settings.developerMode?"checked":""}> Developer mode</label></p>
   <div id="ext-list">${installed.map(x=>`<div class="card"><div class="card-head"><div class="ext-ico">${EXT_ICONS[x.id]||"🧩"}</div><div style="flex:1"><strong>${esc(x.name)}</strong> <span class="tag">v${esc(x.version)}</span> <span class="tag">${esc(x.developer)}</span><div class="muted small">${esc(x.desc)}</div><div class="small">Permissions: ${x.permissions.map(p=>`<span class="tag">${esc(p)}</span>`).join(" ")}</div></div><span class="switch"><input type="checkbox" data-en="${x.id}" ${x.enabled?"checked":""}><i></i></span></div><div style="margin-top:8px"><button data-un="${x.id}">Uninstall</button> <button disabled title="Extension runtime not yet implemented">Extension settings (runtime pending)</button></div></div>`).join("") || '<p class="muted">No extensions installed.</p>'}</div>
-  <div id="dev-area">${settings.developerMode?`<h2>Developer mode — .helx manifest validator</h2><textarea id="mani" rows="7" style="width:100%">${esc(JSON.stringify(SAMPLE_MANIFEST,null,2))}</textarea><p><button id="val">Validate manifest</button> <span id="val-r"></span></p>`:''}</div></div>`;
+  <div id="dev-area">${settings.developerMode?`<h2>Developer mode — .helx manifest validator</h2><textarea id="mani" rows="7" style="width:100%">${esc(JSON.stringify(SAMPLE_MANIFEST,null,2))}</textarea><p><button id="val">Validate manifest</button> <button id="dev-install">Install from manifest (developer)</button> <span id="val-r"></span></p><p class="small muted">Developer installs add a registry entry only — code cannot run until the .helx runtime exists. New extensions start disabled.</p>`:''}</div></div>`;
   el.querySelector("#to-store").onclick = e => { e.preventDefault(); navigate("heltava://store"); };
   el.querySelector("#dev").onchange = e => { patch({developerMode:e.target.checked}); renderContent(); };
   el.querySelectorAll("[data-en]").forEach(c => c.onchange = () => { const l = store.get("extensions.installed", INSTALLED_SEED); l.find(x=>x.id===c.dataset.en).enabled = c.checked; store.set("extensions.installed", l); });
   el.querySelectorAll("[data-un]").forEach(b => b.onclick = () => { store.set("extensions.installed", store.get("extensions.installed", INSTALLED_SEED).filter(x=>x.id!==b.dataset.un)); renderContent(); });
   el.querySelector("#val")?.addEventListener("click", () => { try { const r = validateHelxManifest(JSON.parse(el.querySelector("#mani").value)); el.querySelector("#val-r").textContent = r.valid ? "✓ Valid .helx manifest" : "✗ " + r.errors.join("; "); el.querySelector("#val-r").style.color = r.valid ? "var(--ok)" : "var(--danger)"; } catch { el.querySelector("#val-r").textContent = "✗ Invalid JSON"; } });
+  el.querySelector("#dev-install")?.addEventListener("click", () => { const out = el.querySelector("#val-r");
+    try { const ext = manifestToExtension(JSON.parse(el.querySelector("#mani").value));
+      if (!confirm(`Install "${ext.name}"?\n\nRequested permissions:\n${ext.permissions.join(", ") || "(none)"}\n\nThe extension runtime does not exist yet, so this code will NOT run. Add it to the registry (disabled)?`)) return;
+      const list = store.get("extensions.installed", INSTALLED_SEED).filter(x => x.id !== ext.id); list.push(ext); store.set("extensions.installed", list); renderContent();
+    } catch (err) { out.textContent = "✗ " + err.message; out.style.color = "var(--danger)"; } });
 }
 function storePage(el) {
   let cat = "All", term = "";

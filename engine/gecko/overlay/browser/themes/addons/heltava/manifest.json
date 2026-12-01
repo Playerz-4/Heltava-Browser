@@ -1,0 +1,49 @@
+{
+  "manifest_version": 2,
+  "browser_specific_settings": { "gecko": { "id": "heltava@themes.heltava" } },
+  "name": "Heltava",
+  "description": "Heltava sharp/flat dark charcoal theme. Default theme of Heltava Browser.",
+  "author": "Heltava",
+  "version": "1.0",
+  "icons": { "32": "icon.svg" },
+  "theme": {
+    "colors": {
+      "tab_background_text": "#c9c9cd",
+      "tab_selected": "#26272b",
+      "tab_text": "#e9e9ea",
+      "icons": "#e9e9ea",
+      "frame": "#141517",
+      "frame_inactive": "#17181a",
+      "popup": "#242529",
+      "popup_text": "#e9e9ea",
+      "popup_border": "#3a3b41",
+      "popup_highlight": "#2e2f34",
+      "tab_line": "#4f8cff",
+      "toolbar": "#1d1e21",
+      "toolbar_top_separator": "#3a3b41",
+      "toolbar_bottom_separator": "#3a3b41",
+      "toolbar_field": "#17181a",
+      "toolbar_field_border": "#3a3b41",
+      "toolbar_field_text": "#e9e9ea",
+      "toolbar_field_focus": "#1d1e21",
+      "toolbar_text": "#e9e9ea",
+      "ntp_background": "#141517",
+      "ntp_card_background": "#1d1e21",
+      "ntp_text": "#e9e9ea",
+      "sidebar": "#1d1e21",
+      "sidebar_text": "#e9e9ea",
+      "sidebar_border": "#3a3b41",
+      "button_primary": "#4f8cff",
+      "button_primary_hover": "#6aa1ff",
+      "button_primary_active": "#3b76d6",
+      "button_primary_color": "#ffffff",
+      "input_background": "#17181a",
+      "input_color": "#e9e9ea"
+    },
+    "properties": { "color_scheme": "dark", "panel_active": "color-mix(in srgb, currentColor 12%, transparent)" }
+  },
+  "theme_experiment": {
+    "stylesheet": "experiment.css",
+    "colors": { "button_primary": "--button-primary-bgcolor", "input_background": "--input-bgcolor", "input_color": "--input-color" }
+  }
+}

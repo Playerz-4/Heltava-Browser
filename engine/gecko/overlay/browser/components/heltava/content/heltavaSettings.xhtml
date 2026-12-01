@@ -1,12 +1,49 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Heltava Settings (about:heltava-settings). Skeleton: sections are rendered by
-     HeltavaPrefs.sys.mjs against real Gecko prefs. The full settings UI from the
-     0.1 prototype (interface/js/settings sections) ports here section by section. -->
+<!-- Heltava Settings (about:heltava-settings, secure chrome UI — see patch 0001).
+     Controls bind directly to real Gecko prefs via Services.prefs. This is the
+     in-tree port of the prototype settings (interface/js/app.js settingsPage);
+     sections are added incrementally — unlisted Firefox prefs stay in about:preferences. -->
 <html xmlns="http://www.w3.org/1999/xhtml">
-  <head><title>Heltava Settings</title><link rel="stylesheet" href="chrome://browser/content/heltava/heltavaPages.css"/></head>
+  <head>
+    <title>Heltava Settings</title>
+    <link rel="stylesheet" href="chrome://browser/content/heltava/heltavaPages.css"/>
+    <script><![CDATA[
+      window.addEventListener("DOMContentLoaded", () => {
+        let Services;
+        try { Services = ChromeUtils.importESModule("resource://gre/modules/Services.sys.mjs").Services; }
+        catch (e) { document.getElementById("err").hidden = false; return; }
+        const P = Services.prefs;
+        for (const el of document.querySelectorAll("[data-string-pref]")) {
+          const name = el.dataset.stringPref;
+          el.value = P.getStringPref(name, el.value || "");
+          el.addEventListener("change", () => P.setStringPref(name, el.value));
+        }
+        for (const el of document.querySelectorAll("[data-bool-pref]")) {
+          const name = el.dataset.boolPref;
+          el.checked = P.getBoolPref(name, false);
+          el.addEventListener("change", () => P.setBoolPref(name, el.checked));
+        }
+        Services.search.init().then(() => {
+          document.getElementById("engine").textContent = Services.search.defaultEngine?.name || "(none)";
+        });
+      });
+    ]]></script>
+  </head>
   <body>
     <h1>Heltava Settings</h1>
-    <p>Appearance · Tabs · Toolbar · Homepage · Search · Privacy · Advanced</p>
-    <!-- TODO(esr128-port): bind controls to Services.prefs (heltava.ui.*, browser.*); live theme switch. -->
+    <p id="err" hidden="hidden">Services.prefs unavailable — this page must load as secure chrome UI (check patch 0001 flags).</p>
+    <h2>Appearance</h2>
+    <p><label>Theme
+      <select data-string-pref="heltava.ui.theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></label></p>
+    <p><label>Accent colour <input type="text" data-string-pref="heltava.ui.accent" size="10"/></label>
+       <span>(applies to the Heltava built-in theme on restart in this skeleton)</span></p>
+    <h2>Homepage</h2>
+    <p><label>Homepage <input type="text" data-string-pref="browser.startup.homepage" size="42"/></label></p>
+    <h2>Search</h2>
+    <p>Default engine: <strong id="engine">…</strong> (change engines in <code>about:preferences#search</code> until this page grows a picker)</p>
+    <h2>Privacy</h2>
+    <p><label><input type="checkbox" data-bool-pref="privacy.trackingprotection.enabled"/> Tracking protection</label></p>
+    <p><label><input type="checkbox" data-bool-pref="dom.security.https_only_mode"/> HTTPS-Only Mode</label></p>
+    <p><label><input type="checkbox" data-bool-pref="heltava.setup.completed"/> Heltava Setup completed (uncheck + restart to re-run first-time setup)</label></p>
   </body>
 </html>

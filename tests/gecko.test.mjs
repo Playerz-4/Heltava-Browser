@@ -38,6 +38,20 @@ test("real patch registers about:heltava pages and component (generated from ESR
   for (const n of ["AboutRedirector.cpp", "heltava-home", "heltava-settings", "components.conf", '"heltava",']) assert.ok(patch.includes(n), n);
   const mc = read("engine/gecko/mozconfig.common"); assert.match(mc, /--with-app-name=heltava/); assert.match(mc, /--with-app-basename=Heltava/);
 });
+test("Heltava built-in theme + patch 0002 register it and load chrome CSS", () => {
+  const m = JSON.parse(read("engine/gecko/overlay/browser/themes/addons/heltava/manifest.json"));
+  assert.equal(m.browser_specific_settings.gecko.id, "heltava@themes.heltava");
+  assert.equal(m.theme.colors.frame, "#141517"); assert.equal(m.theme.colors.tab_line, "#4f8cff");
+  const patch = read("engine/gecko/patches/0002-heltava-theme-and-chrome-css.patch");
+  for (const n of ["BuiltInThemeConfig.sys.mjs", "builtin-themes/heltava", "heltavaChrome.css", "browser.xhtml"]) assert.ok(patch.includes(n), n);
+  assert.ok(read("engine/gecko/overlay/browser/app/profile/heltava.js").includes('heltava@themes.heltava'));
+});
+test("in-tree Heltava pages use real Gecko services", () => {
+  const home = read("engine/gecko/overlay/browser/components/heltava/content/heltavaHome.xhtml");
+  assert.ok(home.includes("Services.search") && home.includes("getSubmission"));
+  const settings = read("engine/gecko/overlay/browser/components/heltava/content/heltavaSettings.xhtml");
+  assert.ok(settings.includes("data-string-pref") && settings.includes("Services.prefs") || settings.includes("ChromeUtils.importESModule"));
+});
 test("apply_overlay.py dry-run works on a skeleton tree and is honest without python-gecko", () => {
   const tmp = mkdtempSync(join(tmpdir(), "heltava-mc-"));
   try {

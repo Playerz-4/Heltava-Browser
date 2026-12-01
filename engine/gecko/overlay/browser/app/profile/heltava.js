@@ -27,5 +27,6 @@ pref("browser.newtabpage.activity-stream.feeds.telemetry", false);
 pref("app.update.enabled", false); // enabled when Heltava AUS + signing exist (updater/)
 // --- UI: sharp/flat Heltava chrome theme hooks (browser/components/heltava) ---
 pref("heltava.ui.theme", "dark");
+pref("extensions.activeThemeID", "heltava@themes.heltava"); // Heltava built-in theme (browser/themes/addons/heltava)
 pref("heltava.ui.accent", "#4f8cff");
 pref("heltava.setup.completed", false);

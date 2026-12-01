@@ -32,3 +32,10 @@ test(".helx manifest validator enforces version, semver and permission allowlist
 test("semver comparison for updater channels", () => {
   assert.equal(compareVersions("0.2.0", "0.1.0"), 1); assert.equal(compareVersions("1.0.0", "1.0.0"), 0); assert.equal(compareVersions("0.1.0", "0.2.0"), -1);
 });
+
+test("manifestToExtension builds a disabled registry record only from valid manifests", async () => {
+  const { manifestToExtension, SAMPLE_MANIFEST } = await import("../extensions/manifest.js");
+  const ext = manifestToExtension(SAMPLE_MANIFEST);
+  assert.equal(ext.enabled, false); assert.ok(ext.id.endsWith("@heltava.example")); assert.deepEqual(ext.permissions, ["activeTab"]);
+  assert.throws(() => manifestToExtension({ name: "x" }), /Invalid .helx manifest/);
+});

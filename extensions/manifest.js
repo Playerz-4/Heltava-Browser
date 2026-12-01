@@ -12,3 +12,11 @@ export function validateHelxManifest(m) {
   return { valid: errors.length === 0, errors };
 }
 export const SAMPLE_MANIFEST = { manifest_version: 1, name: "Example .helx", version: "1.0.0", developer: "Heltava", description: "Example extension manifest.", permissions: ["activeTab"] };
+// Convert a validated manifest into an installable registry record (developer installs).
+// Runtime note: records installed this way are registry entries only until the .helx runtime exists.
+export function manifestToExtension(m) {
+  const { valid, errors } = validateHelxManifest(m);
+  if (!valid) throw new Error("Invalid .helx manifest: " + errors.join("; "));
+  const id = m.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "@heltava.example";
+  return { id, name: m.name, version: m.version, developer: m.developer, desc: m.description || "", permissions: [...(m.permissions || [])], enabled: false, installed: true, developerInstalled: true };
+}
