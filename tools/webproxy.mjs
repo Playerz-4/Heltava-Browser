@@ -25,14 +25,43 @@ export function readerHtml(doc, url) {
 <body><p class="src">Reader view · <a href="${escHtml(url)}">${escHtml(url)}</a> · Extracted locally by Heltava — scripts and styling removed.</p>
 <h1>${escHtml(doc.title)}</h1>${paras.map(p => `<p>${escHtml(p)}</p>`).join("") || "<p>No readable text extracted.</p>"}</body></html>`;
 }
-export async function handleProxy(reqUrl, fetchImpl = fetch) {
+import { request as httpsRequest } from "node:https";
+import { readFileSync, existsSync } from "node:fs";
+import dns from "node:dns";
+try { dns.setDefaultResultOrder("ipv4first"); } catch {}
+// Fetch with a system-CA fallback: sandboxes/corporate networks that TLS-intercept
+// with a locally-installed CA break Node's bundled CA store (curl/Python cope via
+// the OS store). We retry once with the OS bundle — verification stays ON.
+function systemCA() {
+  for (const f of ["/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/cert.pem"]) {
+    try { if (existsSync(f)) return readFileSync(f); } catch {}
+  }
+  return undefined;
+}
+function httpsFetchRaw(url, redirects = 0) {
+  return new Promise((resolve, reject) => {
+    const ca = systemCA();
+    const req = httpsRequest(url, { headers: { "user-agent": "Mozilla/5.0 (compatible; Heltava/1.1 Alpha; dev-proxy)" }, ...(ca ? { ca } : {}) }, res => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && redirects < 5)
+        return resolve(httpsFetchRaw(new URL(res.headers.location, url).href, redirects + 1));
+      const chunks = []; res.on("data", c => chunks.push(c));
+      res.on("end", () => resolve({ status: res.statusCode, url, headers: { get: n => res.headers[n.toLowerCase()] || null }, arrayBuffer: async () => Buffer.concat(chunks) }));
+    });
+    req.on("error", reject); req.end();
+  });
+}
+async function fetchDefault(url) {
+  try { return await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (compatible; Heltava/1.1 Alpha; dev-proxy)" }, redirect: "follow" }); }
+  catch (e) { return httpsFetchRaw(url); }
+}
+export async function handleProxy(reqUrl, fetchImpl = fetchDefault) {
   const target = reqUrl.searchParams.get("url");
   if (!target) return { status: 400, type: "text/plain", body: "Missing url parameter" };
   let url;
   try { url = new URL(target); if (!/^https?:$/.test(url.protocol)) throw new Error("scheme"); }
   catch { return { status: 400, type: "text/plain", body: "Only http(s) URLs can be proxied" }; }
   let res;
-  try { res = await fetchImpl(url.href, { headers: { "user-agent": "Mozilla/5.0 (compatible; Heltava/1.1 Alpha; dev-proxy)" }, redirect: "follow" }); }
+  try { res = await fetchImpl(url.href); }
   catch (e) { return { status: 502, type: "text/plain", body: "Could not fetch " + url.href + " (" + e.message + ")" }; }
   const finalUrl = res.url || url.href;
   const type = res.headers.get("content-type") || "application/octet-stream";
