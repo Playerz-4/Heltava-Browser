@@ -1,4 +1,6 @@
-# Heltava Account — production design (0.1: mock only)
+# Heltava Account — production design (dev server skeleton implemented in 0.5)
+
+**Implemented (0.5):** `accounts/server/server.mjs` — dependency-free Node dev server (`/v1/register|login|me|logout`, scrypt+salt password hashing, hashed session tokens, login rate limiting, JSON-file storage) with integration tests proving passwords are never stored in plaintext; `accounts/client.js` browser client, used automatically when a server URL is set in Settings → Advanced. **Still not production:** see requirements below before any public deployment.
 Prototype `accounts/mock-auth.js` is local-only, salted-hash (SHA-256 demo), clearly labelled,
 and accepts only passwords matching the locally registered hash — it is not "any password works"
 fake auth, but it is **not** production authentication and stores data only in this profile.

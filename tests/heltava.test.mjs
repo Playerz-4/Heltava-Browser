@@ -39,3 +39,42 @@ test("manifestToExtension builds a disabled registry record only from valid mani
   assert.equal(ext.enabled, false); assert.ok(ext.id.endsWith("@heltava.example")); assert.deepEqual(ext.permissions, ["activeTab"]);
   assert.throws(() => manifestToExtension({ name: "x" }), /Invalid .helx manifest/);
 });
+
+test(".helx package parser reads the bundled sample package", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { parseHelx } = await import("../extensions/helx-package.js");
+  const buf = readFileSync("extensions/samples/sample.helx");
+  const { extension, fileList } = await parseHelx(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  assert.equal(extension.name, "Sample Notes"); assert.ok(fileList.includes("manifest.json"));
+  await assert.rejects(() => parseHelx(new ArrayBuffer(10)), /Not a ZIP/);
+});
+test("update manifest Ed25519 signing roundtrip and tamper detection", async () => {
+  const { generateKeys, signManifest, verifyManifest, sha256Hex } = await import("../updater/release.mjs");
+  const keys = generateKeys();
+  const manifest = { version: "0.5.0", channel: "beta", url: "https://updates.heltava.example/heltava.mar", sha256: sha256Hex("artifact-bytes") };
+  const signed = signManifest(manifest, keys.privatePem);
+  assert.equal(verifyManifest(signed, keys.publicPem), true);
+  assert.equal(verifyManifest({ ...signed, version: "9.9.9" }, keys.publicPem), false);
+  assert.equal(verifyManifest(signed, generateKeys().publicPem), false);
+});
+test("account dev server: register/login/me/logout with hashed storage", async () => {
+  const { createAccountServer } = await import("../accounts/server/server.mjs");
+  const { mkdtempSync, readFileSync } = await import("node:fs"); const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
+  const dataFile = join(mkdtempSync(join(tmpdir(), "heltava-acct-")), "accounts.json");
+  const server = createAccountServer({ dataFile });
+  await new Promise(r => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (p, b, token) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}) }, body: JSON.stringify(b) });
+  try {
+    assert.equal((await post("/v1/register", { email: "a@b.co", username: "alice_1", password: "correct horse" })).status, 201);
+    assert.equal((await post("/v1/register", { email: "a@b.co", username: "alice_1", password: "correct horse" })).status, 409);
+    assert.equal((await post("/v1/login", { identifier: "alice_1", password: "wrong password" })).status, 401);
+    const login = await (await post("/v1/login", { identifier: "alice_1", password: "correct horse" })).json();
+    assert.ok(login.token);
+    const me = await (await fetch(base + "/v1/me", { headers: { authorization: "Bearer " + login.token } })).json();
+    assert.equal(me.username, "alice_1");
+    await post("/v1/logout", {}, login.token);
+    assert.equal((await fetch(base + "/v1/me", { headers: { authorization: "Bearer " + login.token } })).status, 401);
+    assert.ok(!readFileSync(dataFile, "utf8").includes("correct horse"), "password must never be stored in plaintext");
+  } finally { server.close(); }
+});

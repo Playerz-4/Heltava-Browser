@@ -8,8 +8,11 @@ import { PROVIDERS, searchDemoIndex, looksLikeUrl, normalizeUrl, CATEGORIES } fr
 import { TabManager, TAB_COLORS } from "./tabs.js";
 import { LOGO_SVG, EXT_ICONS } from "./icons.js";
 import { mockAuth, ACCOUNT_REQUIRED_FEATURES } from "../../accounts/mock-auth.js";
+import { HeltavaAccountClient } from "../../accounts/client.js";
+const accountClient = () => { const u = store.get("account.serverUrl", ""); return u ? new HeltavaAccountClient(u) : null; };
 import { CATALOG, CATEGORIES as EXT_CATS, INSTALLED_SEED } from "../../extensions/catalog.js";
 import { validateHelxManifest, SAMPLE_MANIFEST, manifestToExtension } from "../../extensions/manifest.js";
+import { parseHelx } from "../../extensions/helx-package.js";
 import { DownloadManager, fmtBytes } from "../../downloads/manager.js";
 import { Updater } from "../../updater/updater.js";
 import { runSetup } from "./setup.js";
@@ -187,6 +190,7 @@ function settingsPage(el, section) {
     <div class="notice small">Website permissions, pop-up controls, HTTPS-Only mode and the OS credential store are <strong>Gecko-build features</strong> — designed in docs/PRIVACY_AND_SECURITY.md, not claimed as working here. No security guarantees are invented.</div>`;
   if (section === "advanced") m.innerHTML = `<h1>Advanced</h1>
     ${row("Extension developer mode", chk("v-dev", s.developerMode), "Shows the .helx manifest validator in the Extension Manager.")}
+    ${row("Heltava Account server URL", `<input type="url" id="v-acct" placeholder="http://localhost:8787" value="${esc(store.get("account.serverUrl",""))}" style="width:240px">`, "Dev accounts server (accounts/server). Empty = local mock auth.")}
     ${row("Diagnostics", '<button id="v-diag">Copy diagnostics</button>', `Version, channel, settings and tab count — no browsing data.`)}
     <div class="notice small">Experimental features are gated behind this section. None are enabled silently.</div>`;
   if (section === "about") return aboutPage(m);
@@ -202,7 +206,7 @@ function settingsPage(el, section) {
   on("h-home","change",e=>{ patch({homepage:e.target.value, newTabPage:e.target.value}); }); on("h-bg","change",e=>patch({startPageBackground:e.target.value})); on("h-sp","change",e=>patch({searchBarPosition:e.target.value}));
   on("s-prov","change",e=>patch({searchProvider:e.target.value})); m.querySelector("#s-test")?.addEventListener("click",e=>{e.preventDefault();navigate("heltava://search?q=gecko");});
   on("p-track","change",e=>patch({trackingProtection:e.target.value})); on("p-cookie","change",e=>patch({cookiePolicy:e.target.value})); on("p-priv","click",()=>newPrivateTab());
-  on("v-dev","change",e=>patch({developerMode:e.target.checked})); on("v-diag","click",()=>{ navigator.clipboard?.writeText(JSON.stringify({app:"Heltava",version:VERSION,channel:settings.updateChannel,theme:settings.theme,tabs:tabs.tabs.length,userAgent:navigator.userAgent},null,2)); alert("Diagnostics copied to clipboard."); });
+  on("v-acct","change",e=>{ store.set("account.serverUrl", e.target.value.trim()); }); on("v-dev","change",e=>patch({developerMode:e.target.checked})); on("v-diag","click",()=>{ navigator.clipboard?.writeText(JSON.stringify({app:"Heltava",version:VERSION,channel:settings.updateChannel,theme:settings.theme,tabs:tabs.tabs.length,userAgent:navigator.userAgent},null,2)); alert("Diagnostics copied to clipboard."); });
 }
 function aboutPage(el) {
   el.innerHTML = `<div class="page-inner">${LOGO_SVG(44)}<h1 style="margin-top:10px">Heltava Browser</h1><p>Version <strong>${VERSION}</strong> · Channel: ${esc(settings.updateChannel)} · Platform target: Windows 64-bit (Linux/macOS planned)</p>
@@ -215,12 +219,13 @@ function aboutPage(el) {
 
 /* ---------------- account ---------------- */
 function accountPage(el, mode) {
-  const user = mockAuth.current();
+  const acctClient = accountClient();
+  const user = store.get("account.profile", null) || mockAuth.current();
   if (user) { el.innerHTML = `<div class="page-inner"><h1>Account Dashboard</h1><div class="notice warn small">${esc(mockAuth.notice)}</div>
     <div class="card"><div class="card-head"><div class="ext-ico" style="font-size:22px">${esc(user.username[0].toUpperCase())}</div><div><strong style="font-size:17px">${esc(user.username)}</strong><div class="muted">${esc(user.email)}</div><div class="small muted">Profile picture, account settings — <span class="tag">Prototype</span></div></div></div>
     <h3>Account-required features</h3>${ACCOUNT_REQUIRED_FEATURES.map(f=>`<div class="row"><span>${f}</span><span class="tag">Requires server — not available in 0.1</span></div>`).join("")}
     <p style="margin-top:14px"><button id="acc-settings">Account settings <span class="tag">Placeholder</span></button> <button id="acc-out">Sign out</button></p></div></div>`;
-    el.querySelector("#acc-out").onclick = () => { mockAuth.signOut(); renderContent(); renderNavButtons(); };
+    el.querySelector("#acc-out").onclick = async () => { if (acctClient) { await acctClient.logout(); store.set("account.profile", null); } else mockAuth.signOut(); renderContent(); renderNavButtons(); };
     el.querySelector("#acc-settings").onclick = () => alert("Account settings are a placeholder in 0.1 Alpha — there is no account server yet.");
     return; }
   if (mode === "welcome") { el.innerHTML = `<div class="page-inner" style="text-align:center;padding-top:36px">${LOGO_SVG(52)}<h1 style="margin-top:12px">Welcome to Heltava</h1><p>Your browser. Your experience.</p>
@@ -239,7 +244,8 @@ function accountPage(el, mode) {
   el.querySelector("#alt").onclick = e => { e.preventDefault(); navigate(reg ? "heltava://account?mode=signin" : "heltava://account?mode=register"); };
   el.querySelector("#forgot")?.addEventListener("click", e => { e.preventDefault(); alert("Password reset is a placeholder in 0.1: no account server or email exists yet."); });
   el.querySelector("#auth-form").onsubmit = async e => { e.preventDefault(); const d = new FormData(e.target);
-    try { if (reg) { if (d.get("password") !== d.get("confirm")) throw new Error("Passwords do not match."); await mockAuth.register({ email: d.get("email"), username: d.get("username"), password: d.get("password") }); } else await mockAuth.signIn(d.get("id"), d.get("password")); renderContent(); }
+    try { if (acctClient) { if (reg) { if (d.get("password") !== d.get("confirm")) throw new Error("Passwords do not match."); await acctClient.register(d.get("email"), d.get("username"), d.get("password")); const s = await acctClient.login(d.get("email"), d.get("password")); store.set("account.profile", { username: s.username, email: s.email }); } else { const s = await acctClient.login(d.get("id"), d.get("password")); store.set("account.profile", { username: s.username, email: s.email }); } }
+      else if (reg) { if (d.get("password") !== d.get("confirm")) throw new Error("Passwords do not match."); await mockAuth.register({ email: d.get("email"), username: d.get("username"), password: d.get("password") }); } else await mockAuth.signIn(d.get("id"), d.get("password")); renderContent(); }
     catch (err) { el.querySelector("#auth-err").textContent = err.message; } };
 }
 
@@ -248,9 +254,15 @@ function extensionsPage(el) {
   const installed = store.get("extensions.installed", INSTALLED_SEED);
   el.innerHTML = `<div class="page-inner"><h1>Extension Manager</h1>
   <div class="notice warn small"><strong>Extension runtime is not implemented in 0.1 Alpha.</strong> Extensions listed here cannot execute code. Enable/disable and uninstall manage this registry only — nothing is loaded into pages. Format: <code>.helx</code> (ZIP + manifest.json, explicit permissions — see docs/EXTENSION_FORMAT.md).</div>
+  <p><label><strong>Install .helx package:</strong> <input type="file" id="helx-file" accept=".helx,application/zip"></label> <a href="extensions/samples/sample.helx" download>Download sample.helx</a> <span id="helx-r" class="small"></span></p>
   <p><a href="heltava://store" id="to-store">Open Extension Store →</a> &nbsp;<label class="check" style="display:inline-flex"><input type="checkbox" id="dev" ${settings.developerMode?"checked":""}> Developer mode</label></p>
   <div id="ext-list">${installed.map(x=>`<div class="card"><div class="card-head"><div class="ext-ico">${EXT_ICONS[x.id]||"🧩"}</div><div style="flex:1"><strong>${esc(x.name)}</strong> <span class="tag">v${esc(x.version)}</span> <span class="tag">${esc(x.developer)}</span><div class="muted small">${esc(x.desc)}</div><div class="small">Permissions: ${x.permissions.map(p=>`<span class="tag">${esc(p)}</span>`).join(" ")}</div></div><span class="switch"><input type="checkbox" data-en="${x.id}" ${x.enabled?"checked":""}><i></i></span></div><div style="margin-top:8px"><button data-un="${x.id}">Uninstall</button> <button disabled title="Extension runtime not yet implemented">Extension settings (runtime pending)</button></div></div>`).join("") || '<p class="muted">No extensions installed.</p>'}</div>
   <div id="dev-area">${settings.developerMode?`<h2>Developer mode — .helx manifest validator</h2><textarea id="mani" rows="7" style="width:100%">${esc(JSON.stringify(SAMPLE_MANIFEST,null,2))}</textarea><p><button id="val">Validate manifest</button> <button id="dev-install">Install from manifest (developer)</button> <span id="val-r"></span></p><p class="small muted">Developer installs add a registry entry only — code cannot run until the .helx runtime exists. New extensions start disabled.</p>`:''}</div></div>`;
+  el.querySelector("#helx-file")?.addEventListener("change", async e => { const out = el.querySelector("#helx-r"); const file = e.target.files[0]; if (!file) return;
+    try { const { extension, fileList } = await parseHelx(await file.arrayBuffer());
+      if (!confirm(`Install "${extension.name}" v${extension.version} by ${extension.developer}?\n\nFiles: ${fileList.join(", ")}\nRequested permissions:\n${extension.permissions.join(", ") || "(none)"}\n\nThe .helx runtime does not exist yet, so this code will NOT run. Add to the registry (disabled)?`)) return;
+      const list = store.get("extensions.installed", INSTALLED_SEED).filter(x => x.id !== extension.id); list.push({ ...extension, fromPackage: file.name }); store.set("extensions.installed", list); renderContent();
+    } catch (err) { out.textContent = "✗ " + err.message; out.style.color = "var(--danger)"; } });
   el.querySelector("#to-store").onclick = e => { e.preventDefault(); navigate("heltava://store"); };
   el.querySelector("#dev").onchange = e => { patch({developerMode:e.target.checked}); renderContent(); };
   el.querySelectorAll("[data-en]").forEach(c => c.onchange = () => { const l = store.get("extensions.installed", INSTALLED_SEED); l.find(x=>x.id===c.dataset.en).enabled = c.checked; store.set("extensions.installed", l); });

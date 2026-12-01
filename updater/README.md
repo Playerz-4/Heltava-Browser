@@ -1,1 +1,5 @@
-# updater/ — See `updater.js`. Channels: stable / beta / nightly. Semver. Manifests must be signed; unsigned manifests are rejected. No endpoint configured in 0.1.
+# updater/ — Heltava updates. Channels: stable / beta / nightly. Semver.
+- `updater.js` — client-side checker interface (no endpoint configured; unsigned manifests rejected).
+- `release.mjs` — maintainer release tooling: Ed25519 keygen + signed update manifests + verify (tested).
+  A client must verify signature AND artifact sha256 before installing. Production delivery uses
+  signed MAR packages via Heltava's own update endpoint; never Mozilla's AUS.
