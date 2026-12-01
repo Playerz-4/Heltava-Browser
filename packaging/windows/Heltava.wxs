@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Heltava Native Preview installer (WiX v4). Installs to Program Files\Heltava:
+     default Software-Restriction/AppLocker path rules allow Program Files, while
+     loose exes in Downloads are commonly blocked on managed/school devices.
+     Unsigned today (like the exe); signing pipeline: docs/SIGNING.md. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Heltava Browser (Native Preview)" Manufacturer="Heltava" Version="$(var.Version)" UpgradeCode="1DD4B07E-92F7-42B0-AB9D-7655AE46419D" Compressed="yes" Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Heltava is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Heltava">
+        <Component Id="cmpHeltava" Guid="88463892-CCD6-415B-963E-238F8CA94815">
+          <File Id="filHeltava" Source="..\..\dist\heltava.exe" KeyPath="yes">
+            <Shortcut Id="scHeltava" Directory="ProgramMenuFolder" Name="Heltava" WorkingDirectory="INSTALLFOLDER" Icon="HeltavaIcon" Advertise="yes" Description="Heltava Browser - Native Preview" />
+          </File>
+        </Component>
+        <Component Id="cmpCore" Guid="CAC22305-8476-446C-961C-2A9C25F61045">
+          <File Id="filCore" Source="..\..\dist\heltava-core.exe" KeyPath="yes" />
+        </Component>
+        <Component Id="cmpTest" Guid="6D0D9FB6-0480-4D5D-ABC5-882E770BB7FC">
+          <File Id="filTest" Source="..\..\dist\heltava-test.exe" KeyPath="yes" />
+        </Component>
+        <Component Id="cmpDocs" Guid="538F1139-384C-43B4-BB21-9407FA3FE2B9">
+          <File Id="filDocs" Source="..\..\app\windows\TROUBLESHOOT.txt" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <Icon Id="HeltavaIcon" SourceFile="..\..\app\windows\heltava.ico" />
+    <Property Id="ARPPRODUCTICON" Value="HeltavaIcon" />
+    <Feature Id="MainFeature" Title="Heltava Browser (Native Preview)">
+      <ComponentRef Id="cmpHeltava" />
+      <ComponentRef Id="cmpCore" />
+      <ComponentRef Id="cmpTest" />
+      <ComponentRef Id="cmpDocs" />
+    </Feature>
+  </Package>
+</Wix>

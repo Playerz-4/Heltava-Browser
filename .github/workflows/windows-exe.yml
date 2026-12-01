@@ -118,6 +118,14 @@ jobs:
           Get-Item dist\heltava.exe | Select-Object Name, Length
           Get-FileHash dist\heltava.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  heltava.exe" } | Out-File -Encoding ascii dist\heltava.exe.sha256
           Compress-Archive -Path dist\heltava.exe, dist\heltava-test.exe, dist\heltava-core.exe, app\windows\Run-Heltava.cmd, app\windows\TROUBLESHOOT.txt -DestinationPath dist\heltava-win64.zip
+      - name: Build MSI installer (Program Files route)
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix | Out-Null
+          $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
+          $ver = (Get-Content package.json | ConvertFrom-Json).version -replace '-alpha',''
+          wix build packaging\windows\Heltava.wxs -d Version=$ver -o dist\HeltavaSetup.msi
+          Get-Item dist\HeltavaSetup.msi | Select-Object Name, Length
       - name: Attach exe to GitHub Release (tag builds only)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
@@ -127,3 +135,4 @@ jobs:
             dist/heltava.exe
             dist/heltava-win64.zip
             dist/heltava.exe.sha256
+            dist/HeltavaSetup.msi
