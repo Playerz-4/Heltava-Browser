@@ -3,6 +3,8 @@
 import { ACCENTS } from "../../core/config.js";
 import { LOGO_SVG } from "./icons.js";
 import { mockAuth } from "../../accounts/mock-auth.js";
+import { store } from "../../core/store.js";
+import { parseBookmarksHTML, mergeBookmarks } from "../../core/bookmarks-import.js";
 
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -47,8 +49,19 @@ export const STEPS = [
       el.querySelector("#su-none")?.addEventListener("click", () => ctx.next()); } },
   { id: "import", label: "Import", skippable: true,
     render(el, ctx) { el.innerHTML = `<h1>Bring your browsing data</h1>
-      <div class="notice warn">Import is <strong>not implemented in 0.1 Alpha</strong> — there are no supported import sources yet, so nothing is shown as importable and nothing will be imported. This screen exists so the setup flow is complete; the importer arrives with the Gecko build (Settings → General will offer it then).</div>
-      <p class="muted">Planned (with your explicit permission, per-item): bookmarks, browsing history, saved passwords, browser settings. Heltava will never import data without explicit permission.</p>`; } },
+      <h3>Bookmarks — supported now</h3>
+      <p class="muted small">Import a bookmarks HTML file exported from Firefox, Chrome or Edge (Bookmarks Manager → Export). Heltava reads the file locally — nothing is uploaded.</p>
+      <p><input type="file" id="imp-file" accept=".html,.htm,text/html"></p>
+      <label class="check"><input type="checkbox" id="imp-consent"> <span>I allow Heltava to read the selected bookmarks file and add its http/https links to my bookmarks.</span></label>
+      <p><button id="imp-go" disabled>Import bookmarks</button> <span id="imp-r" class="small"></span></p>
+      <h3>Not supported yet</h3>
+      <p class="muted small">Browsing history, saved passwords and browser settings import require native browser migration (Gecko importer in the compiled build, or the other browser's profile access). They are <strong>not</strong> offered here rather than faked. Nothing is ever imported without explicit permission.</p>`;
+      const fileIn = el.querySelector("#imp-file"), consent = el.querySelector("#imp-consent"), go = el.querySelector("#imp-go"), out = el.querySelector("#imp-r");
+      let parsed = null;
+      const update = async () => { go.disabled = !(parsed && consent.checked); };
+      fileIn.onchange = async () => { parsed = null; if (!fileIn.files[0]) return; try { parsed = parseBookmarksHTML(await fileIn.files[0].text()); out.textContent = `Found ${parsed.length} importable bookmark(s).`; } catch (e) { out.textContent = "Could not read that file."; } update(); };
+      consent.onchange = update;
+      go.onclick = () => { const { merged, added } = mergeBookmarks(store.get("bookmarks", []), parsed); store.set("bookmarks", merged); out.textContent = `✓ Imported ${added} new bookmark(s) (${parsed.length - added} duplicates skipped).`; go.disabled = true; }; } },
   { id: "toolbar", label: "Toolbar", skippable: true,
     render(el, ctx) { const s = ctx.draft;
       const items = [["home","Home"],["downloads","Downloads"],["bookmarks","Bookmarks"],["extensions","Extensions"],["account","Account"],["history","History"]];

@@ -3,6 +3,7 @@
 // Production renders with Gecko (mozilla-central fork) — iframes cannot replace that: many sites
 // send X-Frame-Options and no browser chrome features exist here. See docs/GECKO_INTEGRATION_PLAN.md.
 import { store } from "../../core/store.js";
+import { parseBookmarksHTML, mergeBookmarks } from "../../core/bookmarks-import.js";
 import { VERSION, ACCENTS, mergeSettings } from "../../core/config.js";
 import { PROVIDERS, HeltavaEngineProvider, searchDemoIndex, looksLikeUrl, normalizeUrl, CATEGORIES } from "../../search/providers.js";
 import { TabManager, TAB_COLORS } from "./tabs.js";
@@ -181,6 +182,7 @@ function settingsPage(el, section) {
   if (section === "general") m.innerHTML = `<h1>General</h1>
     ${row("Update channel", sel("g-chan", [["stable","Stable"],["beta","Beta"],["nightly","Nightly"]], s.updateChannel), "Semantic versioning. No update endpoint is configured in 0.1 — see About.")}
     ${row("Restore previous session on startup", chk("g-session", s.restoreSession), "Private tabs are never restored.")}
+    ${row("Import bookmarks (HTML)", '<input type="file" id="g-import" accept=".html,.htm,text/html"> <span id="g-import-r" class="small"></span>', "Exports from Firefox/Chrome/Edge. Read locally; only http/https links; duplicates skipped.")}
     ${row("Restart Heltava Setup", '<button id="g-resetup">Restart setup wizard</button>', "Runs the first-time setup again.")}
     ${row("Restore default settings", '<button id="g-def">Restore defaults</button>')}`;
   if (section === "appearance") m.innerHTML = `<h1>Appearance</h1>
@@ -218,6 +220,7 @@ function settingsPage(el, section) {
     <div class="notice small">Experimental features are gated behind this section. None are enabled silently.</div>`;
   if (section === "about") return aboutPage(m);
   const on = (id, ev, fn) => { const n = m.querySelector("#"+id); if (n) n.addEventListener(ev, fn); };
+  { const fi = m.querySelector("#g-import"); if (fi) fi.onchange = async () => { const out = m.querySelector("#g-import-r"); try { const parsed = parseBookmarksHTML(await fi.files[0].text()); const r = mergeBookmarks(bookmarks, parsed); bookmarks = r.merged; store.set("bookmarks", bookmarks); renderBookmarksBar(); out.textContent = `✓ ${r.added} imported (${parsed.length - r.added} duplicates)`; } catch { out.textContent = "Could not read that file."; } }; }
   on("g-session","change",e=>patch({restoreSession:e.target.checked})); on("g-chan","change",e=>patch({updateChannel:e.target.value})); on("g-resetup","click",()=>{ settings.setupComplete=false; store.saveSettings(settings); location.reload(); });
   on("g-def","click",()=>{ localStorage.removeItem("heltava.v0.1.settings"); location.reload(); });
   on("a-theme","change",e=>patch({theme:e.target.value})); on("a-font","change",e=>patch({fontFamily:e.target.value}));
@@ -401,6 +404,7 @@ function boot() {
   </div>
   <div id="bookmarksbar"></div>
   <main id="content"></main>
+  <div id="findbar" hidden style="position:fixed;top:78px;right:10px;z-index:120;background:var(--surface2);border:1px solid var(--border);padding:6px;display:flex;gap:6px;align-items:center"><input type="text" id="find-input" placeholder="Find in page" aria-label="Find in page"><button id="find-prev" title="Previous (Shift+Enter)">↑</button><button id="find-next" title="Next (Enter)">↓</button><button id="find-close" title="Close (Esc)">×</button><span id="find-hint" class="small muted"></span></div>
   <footer id="statusbar"><span>${LOGO_SVG(14)}</span><span>Heltava ${VERSION} · Gecko: <strong>not yet integrated</strong> (prototype shell)</span><span id="status-url" style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span><span id="status-acct"></span></footer>`;
   const savedSession = settings.restoreSession ? store.get("session", null) : null;
   if (savedSession?.tabs?.length) {
@@ -421,8 +425,14 @@ function boot() {
   omni.addEventListener("input", () => showSuggestions(omni.value.trim()));
   omni.addEventListener("focus", () => omni.select());
   document.addEventListener("click", e => { if (!e.target.closest(".menu,.panel,#menu-btn,.nav-btn")) closeMenus(); });
+  const findbar = $("#findbar"), findInput = $("#find-input");
+  const doFind = backwards => { const q = findInput.value; if (!q) return; const found = window.find(q, false, backwards, true); $("#find-hint").textContent = found ? "" : "Not found"; if (tabs.active && !tabs.active.url.startsWith("heltava://")) $("#find-hint").textContent = "Prototype iframe pages can only be searched when the browser allows it — full find ships with Gecko."; };
+  $("#find-next").onclick = () => doFind(false); $("#find-prev").onclick = () => doFind(true);
+  $("#find-close").onclick = () => { findbar.hidden = true; };
+  findInput.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); doFind(e.shiftKey); } if (e.key === "Escape") findbar.hidden = true; });
   document.addEventListener("keydown", e => {
-    if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="t") { e.preventDefault(); tabs.add(settings.newTabPage); }
+    if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="f") { e.preventDefault(); findbar.hidden = false; findInput.focus(); findInput.select(); }
+    else if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="t") { e.preventDefault(); tabs.add(settings.newTabPage); }
     else if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="w") { e.preventDefault(); tabs.close(tabs.activeId); }
     else if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="l") { e.preventDefault(); omni.focus(); }
     else if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="d") { e.preventDefault(); $("#bookmark-star").click(); }
