@@ -1,0 +1,18 @@
+diff --git a/browser/components/BrowserGlue.sys.mjs b/browser/components/BrowserGlue.sys.mjs
+index 67b36189..68a2dc90 100644
+--- a/browser/components/BrowserGlue.sys.mjs
++++ b/browser/components/BrowserGlue.sys.mjs
+@@ -1844,6 +1844,13 @@ BrowserGlue.prototype = {
+   _onFirstWindowLoaded: function BG__onFirstWindowLoaded(aWindow) {
+     lazy.AboutNewTab.init();
+ 
++    // Heltava: first-run setup wizard (replaces about:welcome, which Heltava
++    // disables via browser.aboutwelcome.enabled=false). Never forced again
++    // once completed; re-runnable from Heltava Settings.
++    if (!Services.prefs.getBoolPref("heltava.setup.completed", false)) {
++      aWindow.openTrustedLinkIn("about:heltava-setup", "tab");
++    }
++
+     lazy.TabCrashHandler.init();
+ 
+     lazy.ProcessHangMonitor.init();

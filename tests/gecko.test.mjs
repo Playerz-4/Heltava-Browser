@@ -52,6 +52,14 @@ test("in-tree Heltava pages use real Gecko services", () => {
   const settings = read("engine/gecko/overlay/browser/components/heltava/content/heltavaSettings.xhtml");
   assert.ok(settings.includes("data-string-pref") && settings.includes("Services.prefs") || settings.includes("ChromeUtils.importESModule"));
 });
+test("setup wizard + extension manager pages and first-run patch (Phase 4)", () => {
+  for (const n of ["heltava-setup", "heltava-extensions"]) assert.ok(read("engine/gecko/patches/0001-heltava-about-pages-and-component.patch").includes(n), n);
+  assert.ok(read("engine/gecko/patches/0003-heltava-first-run-setup.patch").includes("openTrustedLinkIn"));
+  assert.ok(read("engine/gecko/overlay/browser/components/heltava/content/heltavaExtensions.xhtml").includes("AddonManager"));
+  assert.ok(read("engine/gecko/overlay/browser/components/heltava/content/heltavaSetup.xhtml").includes("heltava.setup.completed"));
+  const mod = read("engine/gecko/overlay/browser/components/heltava/modules/HeltavaSetup.sys.mjs");
+  assert.ok(mod.includes("getBoolPref")); assert.ok(!mod.includes("not wired"));
+});
 test("apply_overlay.py dry-run works on a skeleton tree and is honest without python-gecko", () => {
   const tmp = mkdtempSync(join(tmpdir(), "heltava-mc-"));
   try {

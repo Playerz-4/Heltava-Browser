@@ -155,6 +155,7 @@ function settingsPage(el, section) {
   const chk = (id, val) => `<span class="switch"><input type="checkbox" id="${id}" ${val?"checked":""}><i></i></span>`;
   if (section === "general") m.innerHTML = `<h1>General</h1>
     ${row("Update channel", sel("g-chan", [["stable","Stable"],["beta","Beta"],["nightly","Nightly"]], s.updateChannel), "Semantic versioning. No update endpoint is configured in 0.1 — see About.")}
+    ${row("Restore previous session on startup", chk("g-session", s.restoreSession), "Private tabs are never restored.")}
     ${row("Restart Heltava Setup", '<button id="g-resetup">Restart setup wizard</button>', "Runs the first-time setup again.")}
     ${row("Restore default settings", '<button id="g-def">Restore defaults</button>')}`;
   if (section === "appearance") m.innerHTML = `<h1>Appearance</h1>
@@ -190,7 +191,7 @@ function settingsPage(el, section) {
     <div class="notice small">Experimental features are gated behind this section. None are enabled silently.</div>`;
   if (section === "about") return aboutPage(m);
   const on = (id, ev, fn) => { const n = m.querySelector("#"+id); if (n) n.addEventListener(ev, fn); };
-  on("g-chan","change",e=>patch({updateChannel:e.target.value})); on("g-resetup","click",()=>{ settings.setupComplete=false; store.saveSettings(settings); location.reload(); });
+  on("g-session","change",e=>patch({restoreSession:e.target.checked})); on("g-chan","change",e=>patch({updateChannel:e.target.value})); on("g-resetup","click",()=>{ settings.setupComplete=false; store.saveSettings(settings); location.reload(); });
   on("g-def","click",()=>{ localStorage.removeItem("heltava.v0.1.settings"); location.reload(); });
   on("a-theme","change",e=>patch({theme:e.target.value})); on("a-font","change",e=>patch({fontFamily:e.target.value}));
   on("a-fs","input",e=>patch({fontSize:+e.target.value})); on("a-compact","change",e=>patch({compactMode:e.target.checked})); on("a-bmbar","change",e=>patch({showBookmarksBar:e.target.checked}));
@@ -321,6 +322,7 @@ function showSuggestions(term) {
 }
 
 /* ---------------- chrome wiring ---------------- */
+tabs.on(() => { store.set("session", { tabs: tabs.tabs.filter(t => !t.private).map(t => ({ url: t.url, title: t.title, pinned: t.pinned, color: t.color })), active: Math.max(0, tabs.tabs.findIndex(t => t.id === tabs.activeId)) }); });
 tabs.on(renderAll);
 function boot() {
   document.body.innerHTML = `
@@ -340,7 +342,11 @@ function boot() {
   <div id="bookmarksbar"></div>
   <main id="content"></main>
   <footer id="statusbar"><span>${LOGO_SVG(14)}</span><span>Heltava ${VERSION} · Gecko: <strong>not yet integrated</strong> (prototype shell)</span><span id="status-url" style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span><span id="status-acct"></span></footer>`;
-  tabs.add(settings.setupComplete ? settings.homepage : settings.homepage);
+  const savedSession = settings.restoreSession ? store.get("session", null) : null;
+  if (savedSession?.tabs?.length) {
+    savedSession.tabs.forEach((s, i) => { const tab = tabs.add(s.url, { activate: false, title: s.title }); tab.pinned = !!s.pinned; tab.color = s.color || null; tab.history = [s.url]; });
+    tabs.sortPinned(); tabs.activate(tabs.tabs[Math.min(savedSession.active || 0, tabs.tabs.length - 1)].id);
+  } else tabs.add(settings.homepage);
   applySettings(); renderAll();
   const acct = mockAuth.current(); $("#status-acct").textContent = acct ? "👤 " + acct.username : "Not signed in";
   $("#newtab-btn").onclick = () => tabs.add(settings.newTabPage);

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Heltava Extension Manager (about:heltava-extensions). Lists REAL installed add-ons
+     via AddonManager and toggles them. .helx packages will map onto this same API once
+     the .helx runtime lands (Phase 5); until then .helx files cannot be installed here
+     and this page says so. -->
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <title>Heltava Extensions</title>
+    <link rel="stylesheet" href="chrome://browser/content/heltava/heltavaPages.css"/>
+    <script><![CDATA[
+      window.addEventListener("DOMContentLoaded", async () => {
+        const list = document.getElementById("list");
+        try {
+          const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+          const addons = await AddonManager.getAllAddons();
+          if (!addons.length) { list.textContent = "No add-ons installed."; return; }
+          for (const addon of addons) {
+            const row = document.createElement("p");
+            const toggle = document.createElement("button");
+            toggle.textContent = addon.active ? "Disable" : "Enable";
+            toggle.addEventListener("click", async () => {
+              try { addon.active ? await addon.disable() : await addon.enable(); window.location.reload(); }
+              catch (e) { row.append(" (" + e.message + ")"); }
+            });
+            row.append(`${addon.name} ${addon.version} — ${addon.type}, ${addon.active ? "enabled" : "disabled"} `,
+                       toggle);
+            list.append(row);
+          }
+        } catch (e) { list.textContent = "AddonManager unavailable in this context: " + e.message; }
+      });
+    ]]></script>
+  </head>
+  <body>
+    <h1>Extension Manager</h1>
+    <p>Native Heltava format: <code>.helx</code> (explicit permissions, see docs/EXTENSION_FORMAT.md).
+       The .helx runtime is not implemented yet, so .helx files cannot be installed — WebExtensions
+       already installed in this profile are listed below and can be enabled/disabled.</p>
+    <div id="list">Loading…</div>
+  </body>
+</html>
