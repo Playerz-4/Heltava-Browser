@@ -12,11 +12,6 @@ a newer build is blocked again, that is expected - repeat the step once
 per version. Easiest: double-click Run-Heltava.cmd in the extracted
 folder (unblocks + launches). Or manually:
 
-BEST ROUTE ON SCHOOL/WORK PCs: install HeltavaSetup.msi from the same
-release page, then start Heltava from the START MENU. Installed programs
-in Program Files are allowed by the default path policies that block
-loose .exe files sitting in Downloads.
-
 RUN THIS 2-MINUTE SPLIT TEST (zip contains both files):
 1. Delete ALL old Heltava copies. Download the LATEST heltava-win64.zip
    from https://github.com/Playerz-4/heltava-browser/releases
