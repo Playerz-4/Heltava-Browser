@@ -1,6 +1,6 @@
 {
   "name": "heltava-browser",
-  "version": "1.2.1-alpha",
+  "version": "1.2.2-alpha",
   "private": true,
   "type": "module",
   "description": "Heltava Browser \u2014 sharp, flat, Gecko-based browser (0.1 Alpha prototype shell)",

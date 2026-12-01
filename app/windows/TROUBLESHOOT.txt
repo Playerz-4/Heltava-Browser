@@ -1,0 +1,23 @@
+HELTAVA NATIVE PREVIEW - IF WINDOWS SAYS "CANNOT ACCESS THIS FILE"
+==================================================================
+This message almost always means Windows Defender blocked the unsigned
+preview exe, or the OLD build is still being opened. Work through:
+
+1. DELETE any old copies first (Downloads\heltava-native-preview-win64
+   and any heltava.exe from before). Use ONLY the file from the latest
+   release: https://github.com/Playerz-4/heltava-browser/releases
+2. UNBLOCK BEFORE EXTRACTING: right-click the downloaded .zip >
+   Properties > tick "Unblock" (bottom) > Apply. Then Extract All.
+3. Check heltava.exe is still there and about 200 KB. If it VANISHED,
+   Defender quarantined it: open Windows Security > Virus & threat
+   protection > Protection history > find heltava.exe > Actions >
+   "Allow on device" (or Restore), then extract again.
+4. Double-click heltava.exe from the extracted folder (not from inside
+   the zip window). A blue SmartScreen box (if any) is normal for an
+   unsigned app: More info > Run anyway.
+5. School/work-managed PC? Managed devices often block ALL unsigned
+   programs from Downloads by policy - no file we ship can override
+   that. Use a personal Windows PC, or ask your admin to allow it.
+
+Still blocked? Open Protection history (step 3) and note the exact
+detection name shown there - that identifies the blocker precisely.

@@ -52,7 +52,7 @@ jobs:
         run: |
           Get-Item dist\heltava.exe | Select-Object Name, Length
           Get-FileHash dist\heltava.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  heltava.exe" } | Out-File -Encoding ascii dist\heltava.exe.sha256
-          Compress-Archive dist\heltava.exe dist\heltava-win64.zip
+          Compress-Archive -Path dist\heltava.exe, app\windows\TROUBLESHOOT.txt -DestinationPath dist\heltava-win64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: heltava-msvc-win64
