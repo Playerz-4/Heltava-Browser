@@ -30,4 +30,7 @@ jobs:
       - name: Fetch pinned ESR, apply overlay, mach build
         run: ./engine/bootstrap/bootstrap.sh --platform ${{ inputs.platform }}
       - uses: actions/upload-artifact@v4
-        with: { name: heltava-gecko-${{ inputs.platform }}, path: heltava-dist/*, if-no-files-found: warn }
+        with:
+          name: heltava-gecko-${{ inputs.platform }}
+          path: heltava-dist/*
+          if-no-files-found: warn
