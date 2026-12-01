@@ -121,10 +121,11 @@ jobs:
       - name: Build MSI installer (Program Files route)
         shell: pwsh
         run: |
-          dotnet tool install --global wix | Out-Null
+          dotnet tool install --global wix --version 4.0.5 | Out-Null
           $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
           $ver = (Get-Content package.json | ConvertFrom-Json).version -replace '-alpha',''
-          wix build packaging\windows\Heltava.wxs -d Version=$ver -o dist\HeltavaSetup.msi
+          wix build packaging\windows\Heltava.wxs -d Version=$ver -o dist\HeltavaSetup.msi 2>&1 | Tee-Object wix.log
+          if ($LASTEXITCODE -ne 0) { Get-Content wix.log | Select-Object -First 20 | ForEach-Object { Write-Host "::error::$($_.ToString() -replace '%','%25')" }; exit $LASTEXITCODE }
           Get-Item dist\HeltavaSetup.msi | Select-Object Name, Length
       - name: Attach exe to GitHub Release (tag builds only)
         if: startsWith(github.ref, 'refs/tags/')
