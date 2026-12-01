@@ -1,0 +1,1 @@
+# bootstrap/ — build-machine preparation: check_env.py (env diagnosis), bootstrap.sh / bootstrap.ps1 (fetch -> overlay+patches -> mach bootstrap -> build -> package -> artifacts + signed release manifest + BUILD-REPORT.md). See docs/BUILD_MACHINE.md.

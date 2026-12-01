@@ -24,6 +24,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Fetch pinned ESR, apply overlay, mach build
-        run: ./engine/build.sh --platform ${{ inputs.platform }}
+        run: ./engine/bootstrap/bootstrap.sh --platform ${{ inputs.platform }}
       - uses: actions/upload-artifact@v4
-        with: { name: heltava-gecko-${{ inputs.platform }}, path: ../mozilla-esr128/obj-heltava-*/dist/*, if-no-files-found: warn }
+        with: { name: heltava-gecko-${{ inputs.platform }}, path: heltava-dist/*, if-no-files-found: warn }
