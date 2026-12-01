@@ -13,7 +13,12 @@ jobs:
           tar -xf /tmp/llvm-mingw.tar.xz -C /tmp
           echo "/tmp/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64/bin" >> "$GITHUB_PATH"
       - name: Build heltava.exe (native preview — not the Gecko build)
-        run: ./app/windows/build.sh
+        run: |
+          set +e
+          ./app/windows/build.sh > build.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then grep -E "error:" build.log | head -15 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r l; do echo "::error::$l"; done; fi
+          exit $code
       - uses: actions/upload-artifact@v4
         with:
           name: heltava-native-preview-win64

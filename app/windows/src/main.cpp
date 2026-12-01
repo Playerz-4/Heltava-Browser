@@ -13,7 +13,7 @@
 
 static const wchar_t* APP_TITLE = L"Heltava";
 static HINSTANCE g_inst;
-static HWND g_tabs, g_addr, g_content, g_status, g_back, g_fwd;
+static HWND g_main, g_tabs, g_addr, g_content, g_status, g_back, g_fwd;
 static HFONT g_font, g_fontMono;
 static HBRUSH g_bgBrush, g_editBrush;
 
@@ -157,8 +157,13 @@ static void Navigate(const std::wstring& rawInput) {
   if (StartsWithI(input, L"http://") || StartsWithI(input, L"https://")) url = input;
   else if (input.find(L'.') != std::wstring::npos && input.find(L' ') == std::wstring::npos) url = L"https://" + input;
   else { // search: DuckDuckGo HTML endpoint (text-friendly; Heltava Engine backend plugs in here later)
-    std::wstring q; for (wchar_t c : input) q += (c == L' ') ? L"+" : (iswalnum(c) || c == L'-' || c == L'_' || c == L'.' ? std::wstring(1, c) : (L"%" + std::wstring(1, L"0123456789ABCDEF"[((unsigned char)WideToUtf8(std::wstring(1, c))[0] >> 4) & 15]) + L"0123456789ABCDEF"[((unsigned char)WideToUtf8(std::wstring(1, c))[0]) & 15]));
-    url = L"https://duckduckgo.com/html/?q=" + q;
+    std::string utf8 = WideToUtf8(input), enc;
+    for (unsigned char ch : utf8) {
+      if (isalnum(ch) || ch == '-' || ch == '_' || ch == '.' || ch == '~') enc += (char)ch;
+      else if (ch == ' ') enc += '+';
+      else { char buf[4]; snprintf(buf, sizeof(buf), "%%%02X", ch); enc += buf; }
+    }
+    url = L"https://duckduckgo.com/html/?q=" + Utf8ToWide(enc);
   }
   SetWindowText(g_status, (L"Loading " + url + L"…").c_str());
   auto* result = new FetchResult{ ++g_fetchSeq, pos, url, L"", L"" };
@@ -166,7 +171,7 @@ static void Navigate(const std::wstring& rawInput) {
     std::wstring title, text, err;
     if (FetchUrl(result->url, title, text, err)) { result->title = title.empty() ? result->url : title; result->text = text; }
     else result->text = L"Could not load this page.\r\n\r\n" + err + L"\r\n\r\nCheck the address, your connection, and try again.";
-    PostMessage(GetParent(g_tabs), WM_FETCH_DONE, 0, (LPARAM)result);
+    PostMessage(g_main, WM_FETCH_DONE, 0, (LPARAM)result);
   }).detach();
 }
 static void NewTab(const std::wstring& url = L"about:home") {
@@ -201,6 +206,7 @@ static HWND MakeButton(HWND parent, int id, const wchar_t* text, DWORD style = 0
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   switch (msg) {
   case WM_CREATE: {
+    g_main = hwnd;
     g_tabs = CreateWindow(WC_TABCONTROL, L"", WS_CHILD | WS_VISIBLE | TCS_FLATBUTTONS, 0, 0, 10, 10, hwnd, (HMENU)ID_TABS, g_inst, nullptr);
     SendMessage(g_tabs, WM_SETFONT, (WPARAM)g_font, TRUE);
     MakeButton(hwnd, ID_NEW, L"+"); MakeButton(hwnd, ID_CLOSE, L"×");
@@ -225,7 +231,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     wchar_t buf[4096];
     if (id == ID_GO) { GetWindowText(g_addr, buf, 4096); Navigate(buf); }
     else if (id == ID_NEW) NewTab();
-    else if (id == ID_CLOSE) { int pos = CurrentTab(); if (g_tabList.size() > 1 && pos >= 0) { g_tabList.erase(g_tabList.begin() + pos); SendMessage(g_tabs, TCM_DELETEITEM, pos, 0); SendMessage(g_tabs, TCM_SETCURSEL, max(0, pos - 1), 0); ShowEntry(); } }
+    else if (id == ID_CLOSE) { int pos = CurrentTab(); if (g_tabList.size() > 1 && pos >= 0) { g_tabList.erase(g_tabList.begin() + pos); SendMessage(g_tabs, TCM_DELETEITEM, pos, 0); SendMessage(g_tabs, TCM_SETCURSEL, pos > 0 ? pos - 1 : 0, 0); ShowEntry(); } }
     else if (id == ID_HOME) Navigate(L"about:home");
     else if (id == ID_RELOAD) { int pos = CurrentTab(); if (pos >= 0 && g_tabList[pos].idx >= 0) Navigate(g_tabList[pos].hist[g_tabList[pos].idx].url); }
     else if (id == ID_BACK) { int pos = CurrentTab(); if (pos >= 0 && g_tabList[pos].idx > 0) { g_tabList[pos].idx--; ShowEntry(); } }
