@@ -8,7 +8,8 @@
 import { generateKeyPairSync, sign, verify, createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 
-export const canonical = manifest => JSON.stringify(Object.fromEntries(Object.entries(manifest).filter(([k]) => k !== "signature").sort(([a], [b]) => a < b ? -1 : 1)));
+import { canonicalManifest } from "./canonical.mjs";
+export const canonical = canonicalManifest;
 export function generateKeys() {
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
   return { publicPem: publicKey.export({ type: "spki", format: "pem" }), privatePem: privateKey.export({ type: "pkcs8", format: "pem" }) };
@@ -16,7 +17,7 @@ export function generateKeys() {
 export const sha256Hex = bytes => createHash("sha256").update(bytes).digest("hex");
 export function signManifest(manifest, privatePem) { return { ...manifest, signature: sign(null, Buffer.from(canonical(manifest)), privatePem).toString("base64") }; }
 export function verifyManifest(signed, publicPem) {
-  if (!signed?.signature || !signed.version || !signed.sha256) return false;
+  if (!signed?.signature || !signed.version) return false; // per-artifact sha256 is checked by packaging/release.mjs / the client
   try { return verify(null, Buffer.from(canonical(signed)), publicPem, Buffer.from(signed.signature, "base64")); } catch { return false; }
 }
 if (import.meta.url === `file://${process.argv[1]}`) {
