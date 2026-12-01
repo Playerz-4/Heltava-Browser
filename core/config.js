@@ -1,5 +1,5 @@
 // Heltava core configuration — pure module (no DOM), unit-testable.
-export const VERSION = "1.0.0-alpha";
+export const VERSION = "1.1.0-alpha";
 export const CHANNELS = ["stable", "beta", "nightly"];
 export const DEFAULT_SETTINGS = {
   theme: "dark",            // dark | light | system
@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS = {
   setupVersion: 1,
   updateChannel: "nightly",
   developerMode: false,
+  useDevProxy: true, // prototype only: route pages via local dev proxy so sites that block iframes still load (server.mjs)
   experimentalTabColors: true,
 };
 export const ACCENTS = ["#4f8cff","#2ea043","#d29922","#f85149","#bc8cff","#39c5cf","#e5534b","#8b949e"];

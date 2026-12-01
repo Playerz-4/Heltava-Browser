@@ -116,7 +116,8 @@ function renderContent() {
   const t = tabs.active, c = $("#content"); if (!t || !c) return;
   closeMenus();
   if (!t.url.startsWith("heltava://")) {
-    c.innerHTML = `<div style="flex:1;display:flex;flex-direction:column"><div class="notice warn small" style="margin:0;border-left:none;border-right:none;border-top:none">Prototype viewport (iframe): some sites refuse embedding via X-Frame-Options — that's a prototype limit, not the site. The Gecko build renders pages natively. <a href="${esc(t.url)}" target="_blank" rel="noopener">Open externally ↗</a></div><iframe src="${esc(t.url)}" title="${esc(t.title)}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe></div>`;
+    const src = settings.useDevProxy ? `/proxy?url=${encodeURIComponent(t.url)}` : t.url;
+    c.innerHTML = `<div style="flex:1;display:flex;flex-direction:column"><div class="notice warn small" style="margin:0;border-left:none;border-right:none;border-top:none">${settings.useDevProxy ? "Dev browsing proxy ON: pages load through the local Heltava dev server (links rewritten, framing headers dropped). Heavy JS apps may still break — native rendering arrives with Gecko." : "Direct iframe mode: sites with X-Frame-Options will refuse to load here. Enable the dev proxy in Settings → Advanced."} <a href="${esc(t.url)}" target="_blank" rel="noopener">Open externally ↗</a></div><iframe id="page-frame" src="${esc(src)}" title="${esc(t.title)}"></iframe></div>`;
     return;
   }
   const [path, qs] = t.url.split("?"); const q = new URLSearchParams(qs || "");
@@ -218,6 +219,7 @@ function settingsPage(el, section) {
     <div class="notice small">Website permissions, pop-up controls, HTTPS-Only mode and the OS credential store are <strong>Gecko-build features</strong> — designed in docs/PRIVACY_AND_SECURITY.md, not claimed as working here. No security guarantees are invented.</div>`;
   if (section === "advanced") m.innerHTML = `<h1>Advanced</h1>
     ${row("Extension developer mode", chk("v-dev", s.developerMode), "Shows the .helx manifest validator in the Extension Manager.")}
+    ${row("Dev browsing proxy", chk("v-proxy", s.useDevProxy), "Prototype only: load pages via the local dev server (server.mjs /proxy) so iframe-blocking sites still open. The Gecko build renders natively and deletes this.")}
     ${row("Heltava Account server URL", `<input type="url" id="v-acct" placeholder="http://localhost:8787" value="${esc(store.get("account.serverUrl",""))}" style="width:240px">`, "Dev accounts server (accounts/server). Empty = local mock auth.")}
     ${row("Diagnostics", '<button id="v-diag">Copy diagnostics</button>', `Version, channel, settings and tab count — no browsing data.`)}
     <div class="notice small">Experimental features are gated behind this section. None are enabled silently.</div>`;
@@ -235,7 +237,7 @@ function settingsPage(el, section) {
   on("h-home","change",e=>{ patch({homepage:e.target.value, newTabPage:e.target.value}); }); on("h-bg","change",e=>patch({startPageBackground:e.target.value})); on("h-sp","change",e=>patch({searchBarPosition:e.target.value}));
   on("s-backend","change",e=>{ store.set("search.backendUrl", e.target.value.trim()); }); on("s-prov","change",e=>patch({searchProvider:e.target.value})); m.querySelector("#s-test")?.addEventListener("click",e=>{e.preventDefault();navigate("heltava://search?q=gecko");});
   on("p-track","change",e=>patch({trackingProtection:e.target.value})); on("p-cookie","change",e=>patch({cookiePolicy:e.target.value})); on("p-priv","click",()=>newPrivateTab());
-  on("v-acct","change",e=>{ store.set("account.serverUrl", e.target.value.trim()); }); on("v-dev","change",e=>patch({developerMode:e.target.checked})); on("v-diag","click",()=>{ navigator.clipboard?.writeText(JSON.stringify({app:"Heltava",version:VERSION,channel:settings.updateChannel,theme:settings.theme,tabs:tabs.tabs.length,userAgent:navigator.userAgent},null,2)); alert("Diagnostics copied to clipboard."); });
+  on("v-acct","change",e=>{ store.set("account.serverUrl", e.target.value.trim()); }); on("v-dev","change",e=>patch({developerMode:e.target.checked})); on("v-proxy","change",e=>{ patch({useDevProxy:e.target.checked}); renderContent(); }); on("v-diag","click",()=>{ navigator.clipboard?.writeText(JSON.stringify({app:"Heltava",version:VERSION,channel:settings.updateChannel,theme:settings.theme,tabs:tabs.tabs.length,userAgent:navigator.userAgent},null,2)); alert("Diagnostics copied to clipboard."); });
 }
 function aboutPage(el) {
   el.innerHTML = `<div class="page-inner">${LOGO_SVG(44)}<h1 style="margin-top:10px">Heltava Browser</h1><p>Version <strong>${VERSION}</strong> · Channel: ${esc(settings.updateChannel)} · Platform target: Windows 64-bit (Linux/macOS planned)</p>
@@ -398,6 +400,7 @@ function boot() {
     <button class="nav-btn" id="fwd-btn" title="Forward (Alt+→)" aria-label="Forward">→</button>
     <button class="nav-btn" id="reload-btn" title="Reload" aria-label="Reload">⟳</button>
     <button class="nav-btn" id="home-btn" title="Home" aria-label="Home">⌂</button>
+    <button class="nav-btn" id="reader-btn" title="Reader view" aria-label="Reader view">▤</button>
     <div id="omnibox-wrap"><button class="nav-btn" id="site-info" title="Site information and permissions" aria-label="Site information">🔒</button><input type="text" id="omnibox" placeholder="Search or type a URL" aria-label="Address and search bar" autocomplete="off">
       <button class="nav-btn" id="bookmark-star" title="Bookmark this page (Ctrl+D)" aria-label="Bookmark">☆</button>
       <button class="nav-btn" id="reload-in-omni" title="Reload" aria-label="Reload">⟳</button>
@@ -421,6 +424,9 @@ function boot() {
   $("#fwd-btn").onclick = () => { tabs.active.forward(); renderAll(); };
   const reload = () => renderContent(); $("#reload-btn").onclick = reload; $("#reload-in-omni").onclick = reload;
   $("#home-btn").onclick = () => navigate(settings.homepage);
+  $("#reader-btn").onclick = () => { const tab = tabs.active; if (!tab || tab.url.startsWith("heltava://")) { alert("Reader view works on web pages."); return; }
+    if (settings.useDevProxy) { $("#content").innerHTML = `<iframe id="page-frame" src="/proxy?url=${encodeURIComponent(tab.url)}&reader=1" title="Reader view"></iframe>`; }
+    else alert("Reader view needs the dev browsing proxy (Settings → Advanced)."); };
   $("#site-info").onclick = () => {
     closeMenus(); const tab = tabs.active; if (!tab) return;
     let origin = "Heltava internal page", secure = true, host = null;
@@ -443,7 +449,10 @@ function boot() {
   omni.addEventListener("focus", () => omni.select());
   document.addEventListener("click", e => { if (!e.target.closest(".menu,.panel,#menu-btn,.nav-btn")) closeMenus(); });
   const findbar = $("#findbar"), findInput = $("#find-input");
-  const doFind = backwards => { const q = findInput.value; if (!q) return; const found = window.find(q, false, backwards, true); $("#find-hint").textContent = found ? "" : "Not found"; if (tabs.active && !tabs.active.url.startsWith("heltava://")) $("#find-hint").textContent = "Prototype iframe pages can only be searched when the browser allows it — full find ships with Gecko."; };
+  const doFind = backwards => { const q = findInput.value; if (!q) return; let found = false;
+    const frame = document.querySelector("#page-frame");
+    try { if (frame?.contentWindow?.document?.body?.innerText?.toLowerCase().includes(q.toLowerCase())) found = frame.contentWindow.find(q, false, backwards, true); } catch {}
+    if (!found) found = window.find(q, false, backwards, true); $("#find-hint").textContent = found ? "" : "Not found"; if (!found && tabs.active && !tabs.active.url.startsWith("heltava://")) $("#find-hint").textContent = "Not found on this page."; };
   $("#find-next").onclick = () => doFind(false); $("#find-prev").onclick = () => doFind(true);
   $("#find-close").onclick = () => { findbar.hidden = true; };
   findInput.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); doFind(e.shiftKey); } if (e.key === "Escape") findbar.hidden = true; });
