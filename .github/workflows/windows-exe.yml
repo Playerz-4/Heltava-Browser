@@ -1,7 +1,9 @@
 name: Windows exe (native preview)
 on:
   workflow_dispatch:
-  push: { paths: ['app/windows/**', '.github/workflows/windows-exe.yml'] }
+  push:
+    paths: ['app/windows/**', '.github/workflows/windows-exe.yml']
+    tags: ['v*']
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -24,3 +26,18 @@ jobs:
           name: heltava-native-preview-win64
           path: dist/heltava.exe
           if-no-files-found: error
+      - name: Verify PE and checksum
+        run: |
+          file dist/heltava.exe
+          x86_64-w64-mingw32-objdump -x dist/heltava.exe | grep -E "Subsystem|Machine|DLL Name" | head -20
+          sha256sum dist/heltava.exe | tee dist/heltava.exe.sha256
+          (cd dist && zip -q heltava-win64.zip heltava.exe)
+      - name: Attach exe to GitHub Release (tag builds only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: true
+          files: |
+            dist/heltava.exe
+            dist/heltava-win64.zip
+            dist/heltava.exe.sha256
