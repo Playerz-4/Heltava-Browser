@@ -140,13 +140,15 @@ jobs:
           $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform" -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
           $mpcmd = if ($mp) { Join-Path $mp.FullName "MpCmdRun.exe" } else { "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
           if (!(Test-Path $mpcmd)) { Write-Host "::warning::MpCmdRun.exe not found on runner; Defender scan skipped"; exit 0 }
+          $detected = $false
           foreach ($exe in @("dist\heltava.exe", "dist\heltava-test.exe", "dist\heltava-core.exe")) {
-            & $mpcmd -Scan -ScanType 3 -File $exe -DisableRemediation 2>&1 | Tee-Object -Variable scanOut | Out-Null
+            $scanOut = & $mpcmd -Scan -ScanType 3 -File $exe -DisableRemediation 2>&1
             $code = $LASTEXITCODE
             Write-Host "::notice::Defender scan $exe exit code: $code"
-            $scanOut | Select-Object -Last 8 | ForEach-Object { Write-Host $_.ToString() }
-            if ($code -eq 2) { Write-Host "::error::Microsoft Defender detected $exe on the clean GitHub Windows runner"; exit 1 }
+            $scanOut | ForEach-Object { $line = $_.ToString(); if ($line -match "Threat|found|Name:|Severity|Category|Scanning|Scan ") { Write-Host "::notice::$exe :: $line" } }
+            if ($code -eq 2) { Write-Host "::error::Microsoft Defender detected $exe on the clean GitHub Windows runner"; $detected = $true }
           }
+          if ($detected) { exit 1 }
       - name: Submit release binaries to Microsoft for reputation analysis
         continue-on-error: true
         timeout-minutes: 5
