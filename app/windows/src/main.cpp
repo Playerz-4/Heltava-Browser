@@ -9,7 +9,6 @@
 #define _WIN32_WINNT 0x0601
 #include <windows.h>
 #include <commctrl.h>
-#include <uxtheme.h>
 #include <winhttp.h>
 #include <string>
 #include <vector>
@@ -493,8 +492,6 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     g_homeHint = CreateWindow(L"STATIC", L"Pin the current page with the \u2606 Pin button or Ctrl+D. Remove a pin with its \u00D7.", WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, hwnd, nullptr, g_inst, nullptr);
     SendMessage(g_homeHint, WM_SETFONT, (WPARAM)g_font, TRUE);
     g_status = CreateWindow(STATUSCLASSNAME, L"", WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, hwnd, (HMENU)ID_STATUS, g_inst, nullptr);
-    HWND themed[] = { g_tabs, g_status, g_results };
-    for (HWND h : themed) SetWindowTheme(h, L"DarkMode_Explorer", nullptr);
     LoadPins(); RebuildTiles();
     NewTab();
     return 0;

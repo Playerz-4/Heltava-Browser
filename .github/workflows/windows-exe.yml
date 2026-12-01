@@ -50,6 +50,8 @@ jobs:
       - name: Verify PE and checksum
         shell: pwsh
         run: |
+          $sig = Get-AuthenticodeSignature dist\heltava.exe
+          Write-Host "::warning::Authenticode status of heltava.exe: $($sig.Status) (unsigned builds can be blocked by Windows; see docs/SIGNING.md)"
           Get-Item dist\heltava.exe | Select-Object Name, Length
           Get-FileHash dist\heltava.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  heltava.exe" } | Out-File -Encoding ascii dist\heltava.exe.sha256
           Compress-Archive -Path dist\heltava.exe, dist\heltava-test.exe, app\windows\Run-Heltava.cmd, app\windows\TROUBLESHOOT.txt -DestinationPath dist\heltava-win64.zip
