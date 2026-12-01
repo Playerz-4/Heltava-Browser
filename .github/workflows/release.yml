@@ -21,5 +21,6 @@ jobs:
           node packaging/release.mjs manifest --dir dist-release --version ${{ github.ref_name }} --channel nightly --out dist-release/release-manifest.json $KEYARG
       - uses: softprops/action-gh-release@v2
         with:
+          prerelease: true
           files: dist-release/*
           body: "Prototype shell release. This is NOT a Gecko browser build — see README status table."
