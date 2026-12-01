@@ -2,3 +2,7 @@ accounts/server/*.json
 signing-key.pem
 *.pem
 search/backend/corpus.local.json
+__pycache__/
+*.pyc
+heltava-dist/
+BUILD-REPORT.md
