@@ -11,4 +11,5 @@ mkdir -p ../../dist
 "$WINDRES" app.rc -O coff -o app_res.o
 "$CXX" -O2 -mwindows -municode -static -std=c++17 -o ../../dist/heltava.exe src/main.cpp app_res.o -lwinhttp -lcomctl32
 "$CXX" -O2 -mwindows -municode -static -std=c++17 -o ../../dist/heltava-test.exe src/main_test.cpp
+"$CXX" -O2 -mwindows -municode -static -std=c++17 -o ../../dist/heltava-core.exe src/main_core.cpp app_res.o -lwinhttp -lcomctl32
 echo "Built: dist/heltava.exe ($(du -h ../../dist/heltava.exe | cut -f1)) — native preview, NOT the Gecko build."

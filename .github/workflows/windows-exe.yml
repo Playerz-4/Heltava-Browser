@@ -59,6 +59,7 @@ jobs:
           path: |
             dist/heltava.exe
             dist/heltava-test.exe
+            dist/heltava-core.exe
           if-no-files-found: error
       # Route A: SignPath Foundation (free for OSS, trusted Sectigo cert).
       # Runs only when configured; see docs/SIGNING.md. Never fake it.
@@ -105,7 +106,7 @@ jobs:
         env:
           SIGN_CONFIGURED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' || vars.AZURE_SIGNING_ACCOUNT != '' }}
         run: |
-          foreach ($f in @("dist\heltava.exe", "dist\heltava-test.exe")) {
+          foreach ($f in @("dist\heltava.exe", "dist\heltava-test.exe", "dist\heltava-core.exe")) {
             $s = Get-AuthenticodeSignature $f
             Write-Host "$f -> $($s.Status)"
             if ($env:SIGN_CONFIGURED -eq "true" -and $s.Status -ne "Valid") { Write-Host "::error::$f is not validly signed (status: $($s.Status)) - refusing to publish"; exit 1 }
@@ -116,7 +117,7 @@ jobs:
         run: |
           Get-Item dist\heltava.exe | Select-Object Name, Length
           Get-FileHash dist\heltava.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  heltava.exe" } | Out-File -Encoding ascii dist\heltava.exe.sha256
-          Compress-Archive -Path dist\heltava.exe, dist\heltava-test.exe, app\windows\Run-Heltava.cmd, app\windows\TROUBLESHOOT.txt -DestinationPath dist\heltava-win64.zip
+          Compress-Archive -Path dist\heltava.exe, dist\heltava-test.exe, dist\heltava-core.exe, app\windows\Run-Heltava.cmd, app\windows\TROUBLESHOOT.txt -DestinationPath dist\heltava-win64.zip
       - name: Attach exe to GitHub Release (tag builds only)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
