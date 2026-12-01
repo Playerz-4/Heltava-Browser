@@ -28,7 +28,7 @@ export function verifyReleaseManifest(signed, publicPem, dir) {
   return { ok: errors.length === 0, errors };
 }
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const args = process.argv.slice(2); const opt = n => args[args.indexOf(n) + 1];
+  const args = process.argv.slice(2); const opt = n => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
   if (args[0] === "manifest") {
     const manifest = buildReleaseManifest({ dir: opt("--dir"), version: opt("--version"), channel: opt("--channel") || "nightly", baseUrl: opt("--base-url") || "" });
     const signed = opt("--key") ? signManifest(manifest, readFileSync(opt("--key"), "utf8")) : manifest;

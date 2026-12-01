@@ -6,7 +6,11 @@ name: Gecko build (manual, self-hosted)
 on:
   workflow_dispatch:
     inputs:
-      platform: { description: Platform, type: choice, options: [linux-x64, windows-x64, macos], default: linux-x64 }
+      platform:
+        description: Platform
+        type: choice
+        options: [linux-x64, windows-x64, macos]
+        default: linux-x64
 jobs:
   validate-skeleton:
     runs-on: ubuntu-latest

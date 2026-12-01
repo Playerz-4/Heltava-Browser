@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, mkdtempSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPublicKey } from "node:crypto";
@@ -37,4 +38,13 @@ test("Windows installer skeletons are Heltava-only and fail without a build", ()
   assert.ok(branding.includes('BrandFullName         "Heltava Browser"'));
   assert.ok(!branding.includes('"Firefox') && !branding.includes("download.mozilla.org") && !branding.includes("support.mozilla.org"), "Heltava values only (MPL header comment excepted)");
   assert.ok(branding.includes('CertNameDownload   ""'), "no fake signing identity");
+});
+
+test("release.mjs CLI builds an UNSIGNED manifest without a key (no bogus key read)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "heltava-cli-"));
+  writeFileSync(join(dir, "a.txt"), "artifact");
+  const out = join(dir, "manifest.json");
+  execFileSync("node", ["packaging/release.mjs", "manifest", "--dir", dir, "--version", "1.0.0", "--out", out], { encoding: "utf8" });
+  const manifest = JSON.parse(readFileSync(out, "utf8"));
+  assert.equal(manifest.version, "1.0.0"); assert.equal(manifest.signature, undefined);
 });
