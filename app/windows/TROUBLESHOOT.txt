@@ -1,31 +1,36 @@
-HELTAVA NATIVE PREVIEW - IF WINDOWS SAYS "CANNOT ACCESS THIS FILE"
-==================================================================
-This message almost always means Windows Defender blocked the unsigned
-preview exe, or the OLD build is still being opened. Work through:
+HELTAVA NATIVE PREVIEW - "WINDOWS CANNOT ACCESS THIS FILE": WHAT IT MEANS
+=========================================================================
+That dialog is shown BEFORE the app starts: a Windows security layer
+refused the launch (permissions / blocked download / Defender /
+Smart App Control / school-work policy). The app itself never ran.
+Microsoft lists exactly these causes for this message; Smart App
+Control blocks unknown UNSIGNED apps with no per-app exception
+(developer fix: code signing - being set up, see docs/SIGNING.md).
 
-1. DELETE any old copies first (Downloads\heltava-native-preview-win64
-   and any heltava.exe from before). Use ONLY the file from the latest
-   release: https://github.com/Playerz-4/heltava-browser/releases
-2. UNBLOCK BEFORE EXTRACTING: right-click the downloaded .zip >
-   Properties > tick "Unblock" (bottom) > Apply. Then Extract All.
-3. Check heltava.exe is still there and about 200 KB. If it VANISHED,
-   Defender quarantined it: open Windows Security > Virus & threat
-   protection > Protection history > find heltava.exe > Actions >
-   "Allow on device" (or Restore), then extract again.
-4. FIRST double-click heltava-test.exe (window-only test, no network
-   code). If the test ALSO says "cannot access", your PC is blocking
-   ALL unsigned apps (Smart App Control / Defender / school policy) -
-   see step 5/6. If the test opens a dark window, close it and try
-   heltava.exe - and report which of the two failed.
-5. Smart App Control (Windows 11): Windows Security > App & browser
-   control > Smart App Control settings > Off lets unsigned apps run.
-   WARNING: once off, Windows cannot turn it back on without a reset.
-5b. Double-click heltava.exe from the extracted folder (not from inside
-   the zip window). A blue SmartScreen box (if any) is normal for an
-   unsigned app: More info > Run anyway.
-5. School/work-managed PC? Managed devices often block ALL unsigned
-   programs from Downloads by policy - no file we ship can override
-   that. Use a personal Windows PC, or ask your admin to allow it.
+RUN THIS 2-MINUTE SPLIT TEST (zip contains both files):
+1. Delete ALL old Heltava copies. Download the LATEST heltava-win64.zip
+   from https://github.com/Playerz-4/heltava-browser/releases
+2. Right-click the ZIP > Properties > Unblock > Apply. THEN Extract All.
+3. Double-click heltava-test.exe first (window-only, NO network code):
+   - TEST ALSO BLOCKED  -> your PC blocks ALL unsigned apps.
+     * Windows Security > Protection history: if heltava appears,
+       Actions > Allow on device, then run again.
+     * Windows Security > App & browser control > Smart App Control:
+       if ON, unsigned apps cannot run (no exceptions). Personal PC:
+       you may switch it Off there (Windows may require a reset to
+       re-enable - your choice). School/work PC: it is policy - use a
+       personal PC or ask IT to allow the file.
+   - TEST OPENS, heltava.exe BLOCKED -> the full binary specifically is
+     flagged. Note the detection name in Protection history and report
+     it to the developer (exact name = exact fix).
+4. Verify your download is intact: heltava.exe size + SHA-256 are on the
+   release page (heltava.exe.sha256). A 0 KB or vanished file means the
+   download/antivirus removed it - re-download after step 3's Allow.
 
-Still blocked? Open Protection history (step 3) and note the exact
-detection name shown there - that identifies the blocker precisely.
+Event-log decoder (Event Viewer, for the exact blocker):
+- Microsoft > Windows > CodeIntegrity > Operational, ID 3077/3089:
+  Smart App Control / app-control policy blocked it.
+- Microsoft > Windows > Windows Defender > Operational, ID 1116/1117:
+  Defender detection (name shown); ID 1121: Defender ASR rule block.
+- Microsoft > Windows > AppLocker > EXE and DLL, ID 8003/8004:
+  managed-device (school/work) policy blocked it.
