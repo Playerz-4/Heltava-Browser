@@ -17,8 +17,8 @@ Prerequisite: 2FA enabled on the GitHub account (SignPath requires MFA).
   apply for trusted signing.
 - **Build system:** GitHub Actions — `.github/workflows/windows-exe.yml`
   (build -> submit signing request -> verify signature -> publish).
-- **Artifacts to sign:** `heltava.exe`, `heltava-test.exe` (both carry
-  ProductName/FileVersion version resources; artifact configuration in
+- **Artifacts to sign:** `heltava.exe`, `heltava-test.exe`, `heltava-core.exe`
+  (all carry ProductName/FileVersion version resources; artifact configuration in
   `.signpath/artifact-configurations/default.xml`).
 - **Team roles:** Authors, Reviewers, Approvers — repository owner
   Playerz-4 holds all roles today; every external PR is reviewed before

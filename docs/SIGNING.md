@@ -1,7 +1,8 @@
 # Windows code signing — how every version gets signed
 
 ## DECISION (2026-12): Route A — SignPath Foundation (free)
-Chosen over Azure Artifact Signing: no cost, no personal identity/billing,
+Owner confirmed 2026-12-01 ("then use signpath"). Chosen over Azure Artifact
+Signing: no cost, no personal identity/billing,
 same Windows trust. Trade-offs accepted: publisher shows "SignPath
 Foundation"; one manual approval click per release. Route B (Azure) remains
 wired in CI as fallback (e.g. if SignPath declines for low visibility).
@@ -19,7 +20,7 @@ trusted Authenticode signature carries trust from version to version.
 ## What CI does (`.github/workflows/windows-exe.yml`, job `build-msvc`)
 Build (MSVC) → upload unsigned artifact → **sign** (route A or B below) →
 copy signed binaries back → **hard gate**: `Get-AuthenticodeSignature` must be
-`Valid` for `heltava.exe` and `heltava-test.exe` or the build fails → SHA-256 →
+`Valid` for `heltava.exe`, `heltava-test.exe`, and `heltava-core.exe` or the build fails → SHA-256 →
 attach to the GitHub Release. Until a route is activated the build passes with
 a loud `::warning:: ... shipping UNSIGNED` and nothing is signed — never faked.
 

@@ -66,8 +66,8 @@ build**; activation steps: `docs/SIGNING.md`).
 Planned statement (required when SignPath signing goes live): "Free code signing
 provided by SignPath.io, certificate by SignPath Foundation."
 
-- **What gets signed:** `heltava.exe` and `heltava-test.exe` in the
-  `heltava-win64.zip` GitHub Release asset — only binaries built by
+- **What gets signed:** `heltava.exe`, `heltava-test.exe`, and
+  `heltava-core.exe` in the `heltava-win64.zip` GitHub Release asset — only binaries built by
   `.github/workflows/windows-exe.yml` from a release tag of this repository.
   Local/hand-built binaries are never signed or distributed as releases.
 - **Verification:** after signing, CI runs `Get-AuthenticodeSignature` and fails
