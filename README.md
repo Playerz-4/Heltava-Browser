@@ -59,12 +59,11 @@ Sharp & flat: ≤2px corner radius, 1px borders, compact toolbars, no gradients,
 controls. Dark charcoal default + Light + System themes and custom accent colours.
 
 ## Code signing policy
-Windows builds are Authenticode-signed in CI once a signing route is activated
-(status today: **not yet activated — releases are unsigned and CI says so on every
-build**; activation steps: `docs/SIGNING.md`).
-
-Planned statement (required when SignPath signing goes live): "Free code signing
-provided by SignPath.io, certificate by SignPath Foundation."
+Windows code signing for this project is provided by the SignPath Foundation:
+**Free code signing provided by SignPath.io, certificate by SignPath Foundation.**
+Windows builds are Authenticode-signed in CI via SignPath once activation
+completes (application status: pending — until then releases are unsigned and
+CI says so on every build; details: `docs/SIGNING.md`).
 
 - **What gets signed:** `heltava.exe`, `heltava-test.exe`, and
   `heltava-core.exe` in the `heltava-win64.zip` GitHub Release asset — only binaries built by
