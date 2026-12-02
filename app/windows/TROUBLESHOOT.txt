@@ -12,15 +12,6 @@ a newer build is blocked again, that is expected - repeat the step once
 per version. Easiest: double-click Run-Heltava.cmd in the extracted
 folder (unblocks + launches). Or manually:
 
-IF THIS ZIP CONTAINS Heltava-SelfSign.cer (self-signed releases):
-Heltava releases are signed with our own certificate. Windows does not
-know it yet. With a parent/guardian and an admin account you can trust it
-on THIS PC: right-click Install-HeltavaCertificate.ps1 > Run with
-PowerShell as Administrator, check the certificate name/thumbprint, type
-YES. After that, self-signed Heltava builds verify as signed here.
-NOTE: Smart App Control uses Microsoft's own trusted list and may STILL
-block the app even after this - self-signing is not a Microsoft ID.
-
 RUN THIS 2-MINUTE SPLIT TEST (zip contains both files):
 1. Delete ALL old Heltava copies. Download the LATEST heltava-win64.zip
    from https://github.com/Playerz-4/heltava-browser/releases
