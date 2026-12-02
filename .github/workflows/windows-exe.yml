@@ -38,7 +38,7 @@ jobs:
   build-msvc:
     # Primary Windows build: Microsoft compiler on a real Windows runner —
     # fewer AV false-positives than cross-compiled MinGW for unsigned binaries.
-    # Order matters: build -> sign (Route A SignPath, else Route B Azure) ->
+    # Order matters: build -> sign (Azure, when configured) ->
     # verify-signature gate -> hash/zip -> attach to release, so checksums and
     # the published files always cover the SIGNED binaries.
     runs-on: windows-latest
@@ -54,7 +54,6 @@ jobs:
           cmd /c "app\windows\build-msvc.bat" 2>&1 | Tee-Object build-msvc.log
           if ($LASTEXITCODE -ne 0) { Get-Content build-msvc.log | Select-String -Pattern "error" | Select-Object -First 15 | ForEach-Object { Write-Host "::error::$($_.Line -replace '%','%25')" }; exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
-        id: upload-unsigned
         with:
           name: heltava-msvc-win64
           path: |
@@ -62,35 +61,17 @@ jobs:
             dist/heltava-test.exe
             dist/heltava-core.exe
           if-no-files-found: error
-      # Route A: SignPath Foundation (free for OSS, trusted Sectigo cert).
-      # Runs only when configured; see docs/SIGNING.md. Never fake it.
-      - name: Sign exe with SignPath (when configured)
-        if: vars.SIGNPATH_ORGANIZATION_ID != ''
-        uses: signpath/github-action-submit-signing-request@v2
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'heltava-browser' }}
-          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
-          artifact-configuration-slug: default
-          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
-          wait-for-completion: true
-          output-artifact-directory: dist-signed
-      - name: Use signed binaries (when SignPath ran)
-        if: vars.SIGNPATH_ORGANIZATION_ID != ''
-        shell: pwsh
-        run: Copy-Item dist-signed\* dist\ -Force
       # Route B: Azure Artifact Signing (~$9.99/mo, own-name cert, fully
-      # automatic via OIDC). Only when SignPath is NOT configured.
+      # automatic via OIDC).
       - name: Azure login (OIDC, when Azure signing configured)
-        if: vars.AZURE_SIGNING_ACCOUNT != '' && vars.SIGNPATH_ORGANIZATION_ID == ''
+        if: vars.AZURE_SIGNING_ACCOUNT != ''
         uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Sign exe with Azure Artifact Signing (when configured)
-        if: vars.AZURE_SIGNING_ACCOUNT != '' && vars.SIGNPATH_ORGANIZATION_ID == ''
+        if: vars.AZURE_SIGNING_ACCOUNT != ''
         uses: azure/trusted-signing-action@v2.0.0
         with:
           account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
@@ -105,7 +86,7 @@ jobs:
       - name: Verify signature (hard gate when signing configured)
         shell: pwsh
         env:
-          SIGN_CONFIGURED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' || vars.AZURE_SIGNING_ACCOUNT != '' }}
+          SIGN_CONFIGURED: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
         run: |
           foreach ($f in @("dist\heltava.exe", "dist\heltava-test.exe", "dist\heltava-core.exe")) {
             $s = Get-AuthenticodeSignature $f

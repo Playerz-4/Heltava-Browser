@@ -59,21 +59,23 @@ Sharp & flat: ≤2px corner radius, 1px borders, compact toolbars, no gradients,
 controls. Dark charcoal default + Light + System themes and custom accent colours.
 
 ## Code signing policy
-Windows code signing for this project is provided by the SignPath Foundation:
-**Free code signing provided by SignPath.io, certificate by SignPath Foundation.**
-Windows builds are Authenticode-signed in CI via SignPath once activation
-completes (application status: pending — until then releases are unsigned and
-CI says so on every build; details: `docs/SIGNING.md`).
+**Status: no active signing route — current releases are unsigned**, and CI
+states that on every build. Windows builds will be Authenticode-signed in CI
+if/when a trusted signing route is configured (the CI gate is wired and
+dormant; details and options: `docs/SIGNING.md`).
 
-- **What gets signed:** `heltava.exe`, `heltava-test.exe`, and
-  `heltava-core.exe` in the `heltava-win64.zip` GitHub Release asset — only binaries built by
+- **What gets signed (when a route is active):** `heltava.exe`,
+  `heltava-test.exe`, and `heltava-core.exe` in the `heltava-win64.zip`
+  GitHub Release asset — only binaries built by
   `.github/workflows/windows-exe.yml` from a release tag of this repository.
   Local/hand-built binaries are never signed or distributed as releases.
-- **Verification:** after signing, CI runs `Get-AuthenticodeSignature` and fails
-  the build if the status is not `Valid`, so no configured release can ship unsigned.
-- **Team roles:** Authors (commit access), Reviewers (all external PRs reviewed
-  before merge), and Approvers (each SignPath release-signing request approved
-  by hand) — currently all held by the repository owner, Playerz-4.
+- **Verification:** once a route is configured, CI runs
+  `Get-AuthenticodeSignature` and fails the build if the status is not
+  `Valid`, so no configured release can ship unsigned.
+- **Team roles:** Authors (commit access), Reviewers (all external PRs
+  reviewed before merge), and Approvers (each release-signing request, when
+  a route requires approval, approved by hand) — currently all held by the
+  repository owner, Playerz-4.
 - **Privacy:** Heltava transfers no information to other networked systems unless
   the user explicitly requests it (opening pages/searches they type). Details:
   `docs/PRIVACY_AND_SECURITY.md`.

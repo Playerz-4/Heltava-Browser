@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- SignPath artifact configuration (mirror of the 'default' configuration in the
-     SignPath dashboard; the dashboard copy is what actually runs). Signs every PE
-     file in the submitted artifact with SHA-256 Authenticode + timestamp. -->
-<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
-  <pe-file>
-    <authenticode-sign hash-algorithm="sha256" />
-  </pe-file>
-</artifact-configuration>
