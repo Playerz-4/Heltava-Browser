@@ -6,7 +6,6 @@ Signing: no cost, no personal identity/billing,
 same Windows trust. Trade-offs accepted: publisher shows "SignPath
 Foundation"; one manual approval click per release. Route B (Azure) remains
 wired in CI as fallback (e.g. if SignPath declines for low visibility).
-Application copy-paste kit: `docs/signpath-application.md`.
 
 ## Why (root cause, researched)
 "Windows cannot access the specified device, path, or file" on launch is a
