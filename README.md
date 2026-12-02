@@ -62,8 +62,11 @@ controls. Dark charcoal default + Light + System themes and custom accent colour
 Windows code signing for this project is provided by the SignPath Foundation:
 **Free code signing provided by SignPath.io, certificate by SignPath Foundation.**
 Windows builds are Authenticode-signed in CI via SignPath once activation
-completes (application status: pending — until then releases are unsigned and
-CI says so on every build; details: `docs/SIGNING.md`).
+completes (application status: pending). Interim: releases may be
+**self-signed** with the project's own certificate (`docs/SELF_SIGNING.md`) —
+a stable identity, but not Microsoft-trusted, and CI labels it as such; until
+any route is configured, releases are unsigned and CI says so on every build
+(details: `docs/SIGNING.md`).
 
 - **What gets signed:** `heltava.exe`, `heltava-test.exe`, and
   `heltava-core.exe` in the `heltava-win64.zip` GitHub Release asset — only binaries built by

@@ -58,6 +58,15 @@ Owner steps:
 4. Push a tag — signing, gating, and publishing happen automatically.
 (If both routes are ever configured, SignPath wins; the Azure steps skip.)
 
+## Route C — Self-signed (wired 2026-12-01 at owner request; interim)
+Free, immediate, no application. CI signs all three exes with the owner's
+self-signed certificate when the `SELF_SIGN_PFX_BASE64` secret exists
+(SignPath/Azure take precedence). It is **not Microsoft-trusted**: Smart App
+Control may still block it; it provides a stable publisher identity and works
+fully on PCs where the bundled `Heltava-SelfSign.cer` is installed. Full
+setup, limits, and leak procedure: `docs/SELF_SIGNING.md`. Route A remains
+the durable public fix and supersedes C automatically once activated.
+
 ## Alternatives noted in research (not wired)
 Certum Open Source cert (~€49/yr, cloud key via SimplySign — CI login is
 fiddly); traditional OV/EV certs ($200–500/yr, hardware/cloud HSM); Microsoft

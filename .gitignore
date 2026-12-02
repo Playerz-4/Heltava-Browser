@@ -1,6 +1,10 @@
 accounts/server/*.json
 signing-key.pem
 *.pem
+# Self-signing private key material — NEVER commit (docs/SELF_SIGNING.md)
+*.pfx
+*PFX-Base64.txt
+Heltava-SelfSign.pfx
 search/backend/corpus.local.json
 __pycache__/
 *.pyc
