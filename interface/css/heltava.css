@@ -2,6 +2,8 @@
 :root{--accent:#4f8cff;--radius:2px;--tab-width:180px;--font:system-ui,"Segoe UI",Arial,sans-serif;--font-size:14px}
 [data-theme="dark"]{--bg:#141517;--surface:#1d1e21;--surface2:#242529;--surface3:#2c2d31;--border:#3a3b41;--border-soft:#2c2d31;--text:#e9e9ea;--muted:#9c9da4;--hover:#2e2f34;--active:#36373d;--input:#17181a;--danger:#f85149;--ok:#3fb950}
 [data-theme="light"]{--bg:#ececec;--surface:#f5f5f5;--surface2:#ffffff;--surface3:#e8e8e8;--border:#b9b9b9;--border-soft:#d4d4d4;--text:#1b1b1b;--muted:#5f5f5f;--hover:#e2e2e2;--active:#d5d5d5;--input:#ffffff;--danger:#cf222e;--ok:#1a7f37}
+/* .helx customization: packages add toolbar buttons + may override any var above */
+.helx-btn{outline:1px dashed var(--border-soft);outline-offset:-3px}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;font-family:var(--font);font-size:var(--font-size);background:var(--bg);color:var(--text);display:flex;flex-direction:column;overflow:hidden}

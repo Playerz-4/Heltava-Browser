@@ -2,6 +2,7 @@
 // (DataView + DecompressionStream) so the same code runs in the browser and Node tests.
 // Supports stored (0) and deflated (8) entries — the two methods ZIP writers emit.
 import { validateHelxManifest, manifestToExtension } from "./manifest.js";
+import { normalizeCustomization, sanitizeHelxCss } from "./customization.js";
 
 async function inflateRaw(bytes) {
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
@@ -39,5 +40,14 @@ export async function parseHelx(arrayBuffer) {
   catch { throw new Error("manifest.json is not valid JSON."); }
   const { valid, errors } = validateHelxManifest(manifest);
   if (!valid) throw new Error("Invalid .helx manifest: " + errors.join("; "));
-  return { manifest, extension: manifestToExtension(manifest), fileList: [...files.keys()] };
+  const extension = manifestToExtension(manifest);
+  const customization = normalizeCustomization(manifest);
+  let css = null;
+  if (customization?.css) {
+    const cssBytes = files.get(customization.css);
+    if (!cssBytes) throw new Error(`.helx customization references missing file: ${customization.css}`);
+    css = sanitizeHelxCss(new TextDecoder().decode(cssBytes));
+    extension.customCss = css; // sanitized shell CSS, applied only while enabled
+  }
+  return { manifest, extension, customization, css, fileList: [...files.keys()] };
 }

@@ -1,0 +1,37 @@
+{
+  "manifest_version": 1,
+  "name": "Midnight Neon",
+  "version": "1.0.0",
+  "developer": "Heltava",
+  "description": "Ultra-customization demo: neon theme, rounded UI, extra toolbar buttons, home shortcuts and custom CSS. No code, no permissions.",
+  "permissions": [],
+  "icon": "icon.svg",
+  "customization": {
+    "theme": {
+      "accent": "#ff2ea6",
+      "bg": "#08080f",
+      "surface": "#10101c",
+      "surface2": "#161628",
+      "surface3": "#1f1f36",
+      "border": "#3d2b52",
+      "borderSoft": "#251a38",
+      "text": "#f4f0ff",
+      "muted": "#a79fd0",
+      "input": "#0c0c18",
+      "radius": 10,
+      "fontFamily": "mono"
+    },
+    "css": "theme.css",
+    "ui": {
+      "hero": { "title": "Heltava Neon", "tagline": "Your browser. Your experience. Your colours." },
+      "toolbarButtons": [
+        { "id": "neon-store", "label": "Extension Store", "icon": "🛍", "url": "heltava://store" },
+        { "id": "neon-about", "label": "About Heltava", "icon": "ⓘ", "url": "heltava://about" }
+      ],
+      "homeShortcuts": [
+        { "title": "GitHub", "url": "https://github.com/", "icon": "🐙" },
+        { "title": "MDN Web Docs", "url": "https://developer.mozilla.org/", "icon": "▤" }
+      ]
+    }
+  }
+}

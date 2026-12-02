@@ -48,6 +48,42 @@ test(".helx package parser reads the bundled sample package", async () => {
   assert.equal(extension.name, "Sample Notes"); assert.ok(fileList.includes("manifest.json"));
   await assert.rejects(() => parseHelx(new ArrayBuffer(10)), /Not a ZIP/);
 });
+
+test(".helx customization validator allows theme/UI packs and rejects unsafe ones", async () => {
+  const { SAMPLE_THEME_MANIFEST } = await import("../extensions/manifest.js");
+  assert.equal(validateHelxManifest(SAMPLE_THEME_MANIFEST).valid, true);
+  const bad = (patch) => validateHelxManifest({ ...SAMPLE_THEME_MANIFEST, customization: patch }).valid;
+  assert.equal(bad({ theme: { accent: "red" } }), false);                    // non-hex colour
+  assert.equal(bad({ theme: { accent: "#fff", evil: 1 } }), false);          // unknown theme key
+  assert.equal(bad({ theme: { radius: 99 } }), false);                       // radius out of range
+  assert.equal(bad({ css: "../evil.css" }), false);                          // path traversal
+  assert.equal(bad({ ui: { toolbarButtons: [{ id: "x", label: "X", icon: "X", url: "javascript:alert(1)" }] } }), false); // unsafe URL
+  assert.equal(bad({ ui: { homeShortcuts: [{ title: "Ok", url: "https://example.com/" }] } }), true);
+  // customization needs no permissions at all
+  assert.equal(validateHelxManifest({ ...SAMPLE_THEME_MANIFEST, permissions: [] }).valid, true);
+});
+
+test(".helx CSS sanitizer strips remote loads, script tricks and style breakouts", async () => {
+  const { sanitizeHelxCss } = await import("../extensions/customization.js");
+  const dirty = `@import "https://evil.example/x.css"; a{background:url(https://evil.example/beacon.png)} b{width:expression(alert(1))} </style><script>alert(1)</script> #tabbar{border-color:#fff}`;
+  const clean = sanitizeHelxCss(dirty);
+  assert.ok(!/@import|url\s*\(|expression|javascript:|<\/style|<script/i.test(clean));
+  assert.match(clean, /#tabbar\{border-color:#fff\}/); // legitimate shell styling survives
+});
+
+test(".helx parser extracts customization + sanitized CSS from the Midnight Neon pack", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { parseHelx } = await import("../extensions/helx-package.js");
+  const buf = readFileSync("extensions/samples/midnight-neon.helx");
+  const { extension, customization, css } = await parseHelx(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  assert.equal(extension.name, "Midnight Neon");
+  assert.deepEqual(extension.permissions, []);
+  assert.equal(customization.theme.accent, "#ff2ea6");
+  assert.equal(customization.ui.toolbarButtons.length, 2);
+  assert.equal(customization.ui.homeShortcuts.length, 2);
+  assert.equal(customization.ui.hero.title, "Heltava Neon");
+  assert.match(css, /#tabbar/); assert.equal(extension.customCss, css);
+});
 test("update manifest Ed25519 signing roundtrip and tamper detection", async () => {
   const { generateKeys, signManifest, verifyManifest, sha256Hex } = await import("../updater/release.mjs");
   const keys = generateKeys();

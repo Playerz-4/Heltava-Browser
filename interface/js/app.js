@@ -14,8 +14,9 @@ import { deriveSyncKey, SyncEngine } from "../../accounts/sync.js";
 const accountClient = () => { const u = store.get("account.serverUrl", ""); return u ? new HeltavaAccountClient(u) : null; };
 let syncKey = null; // in-memory only; derived from the account password at sign-in, never persisted
 import { CATALOG, CATEGORIES as EXT_CATS, INSTALLED_SEED } from "../../extensions/catalog.js";
-import { validateHelxManifest, SAMPLE_MANIFEST, manifestToExtension } from "../../extensions/manifest.js";
+import { validateHelxManifest, SAMPLE_MANIFEST, SAMPLE_THEME_MANIFEST, manifestToExtension } from "../../extensions/manifest.js";
 import { parseHelx } from "../../extensions/helx-package.js";
+import { THEME_TOKENS, customizationSummary } from "../../extensions/customization.js";
 import { DownloadManager, fmtBytes } from "../../downloads/manager.js";
 import { Updater } from "../../updater/updater.js";
 import { runSetup } from "./setup.js";
@@ -45,9 +46,42 @@ function applySettings() {
   document.body.classList.toggle("compact", settings.compactMode);
   document.body.classList.toggle("tabs-bottom", settings.tabPosition === "bottom");
   $("#bookmarksbar").style.display = settings.showBookmarksBar ? "" : "none";
-  store.saveSettings(settings); renderNavButtons(); renderTabbar(); renderBookmarksBar();
+  store.saveSettings(settings); applyHelxCustomizations(); renderNavButtons(); renderTabbar(); renderBookmarksBar();
 }
 const patch = p => { settings = { ...settings, ...p }; applySettings(); };
+
+/* ---------------- .helx customization engine (declarative, no code runs) ---------------- */
+function enabledExtensions() { return store.get("extensions.installed", INSTALLED_SEED).filter(x => x.enabled); }
+// Applies enabled packages' theme tokens, layout overrides and sanitized CSS on
+// top of the user's own settings. Recomputed from the registry on every call,
+// so disabling/uninstalling a package cleanly reverts everything it changed.
+function applyHelxCustomizations() {
+  const root = document.documentElement, fontStack = f => f === "serif" ? "Georgia,serif" : f === "mono" ? "Consolas,monospace" : 'system-ui,"Segoe UI",Arial,sans-serif';
+  // reset to the settings-derived base first
+  root.style.setProperty("--accent", settings.accent);
+  root.style.setProperty("--tab-width", settings.tabWidth + "px");
+  root.style.setProperty("--font-size", settings.fontSize + "px");
+  root.style.setProperty("--font", fontStack(settings.fontFamily));
+  for (const v of Object.values(THEME_TOKENS)) if (v !== "--accent") root.style.removeProperty(v);
+  root.style.removeProperty("--radius");
+  document.querySelectorAll("style[data-helx]").forEach(s => s.remove());
+  let compact = settings.compactMode, tabsBottom = settings.tabPosition === "bottom";
+  for (const ext of enabledExtensions()) {
+    const t = ext.customization?.theme || {};
+    for (const [k, val] of Object.entries(t)) {
+      if (THEME_TOKENS[k]) root.style.setProperty(THEME_TOKENS[k], val);
+      else if (k === "radius") root.style.setProperty("--radius", val + "px");
+      else if (k === "tabWidth") root.style.setProperty("--tab-width", val + "px");
+      else if (k === "fontSize") root.style.setProperty("--font-size", val + "px");
+      else if (k === "fontFamily") root.style.setProperty("--font", fontStack(val));
+      else if (k === "compact") compact = val;
+      else if (k === "tabPosition") tabsBottom = val === "bottom";
+    }
+    if (ext.customCss) { const st = document.createElement("style"); st.dataset.helx = ext.id; st.textContent = ext.customCss; document.head.appendChild(st); }
+  }
+  document.body.classList.toggle("compact", compact);
+  document.body.classList.toggle("tabs-bottom", tabsBottom);
+}
 
 /* ---------------- navigation ---------------- */
 function navigate(input, { push = true } = {}) {
@@ -106,6 +140,8 @@ function renderNavButtons() {
   const defs = [["downloads", "⇩", "Downloads", () => togglePanel("downloads")], ["extensions", "🧩", "Extensions", () => navigate("heltava://extensions")], ["account", "👤", "Heltava Account", () => togglePanel("account")], ["history", "↺", "History", () => navigate("heltava://history")], ["bookmarks", "▤", "Bookmarks", () => togglePanel("bookmarks")]];
   // bookmarks button in spec toolbar-list toggles bookmarks panel; bookmark-star inside omnibox bookmarks the page
   for (const [k, ico, label, fn] of defs) if (settings.toolbar[k]) { const b = document.createElement("button"); b.className = "nav-btn"; b.textContent = ico; b.title = label; b.setAttribute("aria-label", label); b.onclick = fn; host.appendChild(b); }
+  // .helx toolbar buttons added by enabled customization packages
+  for (const ext of enabledExtensions()) for (const b of ext.customization?.ui?.toolbarButtons || []) { const btn = document.createElement("button"); btn.className = "nav-btn helx-btn"; btn.textContent = b.icon; btn.title = `${b.label} · via ${ext.name}`; btn.setAttribute("aria-label", b.label); btn.onclick = () => navigate(b.url); host.appendChild(btn); }
   $("#home-btn").style.display = settings.toolbar.home ? "" : "none";
 }
 function renderBookmarksBar() { const el = $("#bookmarksbar"); if (!el) return; el.innerHTML = bookmarks.map((b, i) => `<button data-i="${i}" title="${esc(b.url)}">☆ ${esc(b.title)}</button>`).join("") || '<span class="small muted" style="padding:2px 4px">No bookmarks yet — press Ctrl+D or the ☆ in the address bar.</span>';
@@ -125,10 +161,13 @@ function renderContent() {
   ({ "heltava://home": () => homePage(page), "heltava://search": () => searchPage(page, q), "heltava://settings": () => settingsPage(page, q.get("section") || "general"), "heltava://extensions": () => extensionsPage(page), "heltava://store": () => storePage(page), "heltava://account": () => accountPage(page, q.get("mode") || "welcome"), "heltava://downloads": () => downloadsPage(page), "heltava://history": () => historyPage(page), "heltava://about": () => aboutPage(page) }[path] || (() => homePage(page)))();
 }
 function homePage(el) {
-  el.innerHTML = `<div class="page-inner"><div class="hero">${LOGO_SVG(56)}<h1 style="font-size:30px;margin-top:12px">Heltava</h1><p class="muted">Your browser. Your experience.</p>
+  const custs = enabledExtensions().map(x => x.customization).filter(Boolean);
+  const hero = [...custs].reverse().map(c => c.ui?.hero).find(h => h && (h.title || h.tagline)) || {};
+  const extShortcuts = custs.flatMap(c => (c.ui?.homeShortcuts || []).map(s => [s.title, s.url, s.icon]));
+  el.innerHTML = `<div class="page-inner"><div class="hero">${LOGO_SVG(56)}<h1 style="font-size:30px;margin-top:12px">${esc(hero.title || "Heltava")}</h1><p class="muted">${esc(hero.tagline || "Your browser. Your experience.")}</p>
   <form class="big-search" id="home-search"><input type="text" placeholder="Search with ${esc((PROVIDERS[settings.searchProvider]||{}).name || "Heltava Engine")} or type a URL" aria-label="Search"><button class="primary">Search</button></form>
   <p class="small muted">Heltava Engine: traditional search results. No AI answers.</p></div>
-  <div class="shortcuts">${[["MDN Web Docs","https://developer.mozilla.org/","▤"],["OpenStreetMap","heltava://search?q=maps&cat=maps","◎"],["Extension Store","heltava://store","🧩"],["Settings","heltava://settings","⚙"],["Downloads","heltava://downloads","⇩"],["About","heltava://about","ⓘ"]].map(([n,u,i])=>`<div class="shortcut" data-u="${u}"><span class="sc-ico">${i}</span>${n}</div>`).join("")}</div>
+  <div class="shortcuts">${[["MDN Web Docs","https://developer.mozilla.org/","▤"],["OpenStreetMap","heltava://search?q=maps&cat=maps","◎"],["Extension Store","heltava://store","🧩"],["Settings","heltava://settings","⚙"],["Downloads","heltava://downloads","⇩"],["About","heltava://about","ⓘ"], ...extShortcuts].map(([n,u,i])=>`<div class="shortcut" data-u="${u}"><span class="sc-ico">${i}</span>${n}</div>`).join("")}</div>
   ${settings.searchBarPosition === "bottom" ? "" : ""}<div class="notice small" style="max-width:640px;margin:30px auto">Heltava ${VERSION} — prototype shell. Gecko integration is <strong>not</strong> complete; pages here use an iframe viewport. See About → Gecko status.</div></div>`;
   el.querySelector("#home-search").onsubmit = e => { e.preventDefault(); navigate(e.target.querySelector("input").value); };
   el.querySelectorAll(".shortcut").forEach(s => s.onclick = () => navigate(s.dataset.u));
@@ -309,31 +348,34 @@ function accountPage(el, mode) {
 function extensionsPage(el) {
   const installed = store.get("extensions.installed", INSTALLED_SEED);
   el.innerHTML = `<div class="page-inner"><h1>Extension Manager</h1>
-  <div class="notice warn small"><strong>Extension runtime is not implemented in 0.1 Alpha.</strong> Extensions listed here cannot execute code. Enable/disable and uninstall manage this registry only — nothing is loaded into pages. Format: <code>.helx</code> (ZIP + manifest.json, explicit permissions — see docs/EXTENSION_FORMAT.md).</div>
-  <p><label><strong>Install .helx package:</strong> <input type="file" id="helx-file" accept=".helx,application/zip"></label> <a href="extensions/samples/sample.helx" download>Download sample.helx</a> <span id="helx-r" class="small"></span></p>
+  <div class="notice small"><strong>🎨 .helx customization is LIVE:</strong> packages with a <code>customization</code> block (theme colours, layout, toolbar buttons, home shortcuts, sanitized CSS) restyle this browser while enabled — toggle one off and everything reverts. Extension JavaScript still never executes. Format: <code>.helx</code> (ZIP + manifest.json — see docs/EXTENSION_FORMAT.md).</div>
+  <p><label><strong>Install .helx package:</strong> <input type="file" id="helx-file" accept=".helx,application/zip"></label> <a href="extensions/samples/sample.helx" download>Download sample.helx</a> · <a href="extensions/samples/midnight-neon.helx" download>Download Midnight Neon theme pack</a> <span id="helx-r" class="small"></span></p>
   <p><a href="heltava://store" id="to-store">Open Extension Store →</a> &nbsp;<label class="check" style="display:inline-flex"><input type="checkbox" id="dev" ${settings.developerMode?"checked":""}> Developer mode</label></p>
-  <div id="ext-list">${installed.map(x=>`<div class="card"><div class="card-head"><div class="ext-ico">${EXT_ICONS[x.id]||"🧩"}</div><div style="flex:1"><strong>${esc(x.name)}</strong> <span class="tag">v${esc(x.version)}</span> <span class="tag">${esc(x.developer)}</span><div class="muted small">${esc(x.desc)}</div><div class="small">Permissions: ${x.permissions.map(p=>`<span class="tag">${esc(p)}</span>`).join(" ")}</div></div><span class="switch"><input type="checkbox" data-en="${x.id}" ${x.enabled?"checked":""}><i></i></span></div><div style="margin-top:8px"><button data-un="${x.id}">Uninstall</button> <button disabled title="Extension runtime not yet implemented">Extension settings (runtime pending)</button></div></div>`).join("") || '<p class="muted">No extensions installed.</p>'}</div>
-  <div id="dev-area">${settings.developerMode?`<h2>Developer mode — .helx manifest validator</h2><textarea id="mani" rows="7" style="width:100%">${esc(JSON.stringify(SAMPLE_MANIFEST,null,2))}</textarea><p><button id="val">Validate manifest</button> <button id="dev-install">Install from manifest (developer)</button> <span id="val-r"></span></p><p class="small muted">Developer installs add a registry entry only — code cannot run until the .helx runtime exists. New extensions start disabled.</p>`:''}</div></div>`;
+  <div id="ext-list">${installed.map(x=>`<div class="card"><div class="card-head"><div class="ext-ico">${EXT_ICONS[x.id]||"🧩"}</div><div style="flex:1"><strong>${esc(x.name)}</strong> <span class="tag">v${esc(x.version)}</span> <span class="tag">${esc(x.developer)}</span><div class="muted small">${esc(x.desc)}</div><div class="small">Permissions: ${x.permissions.map(p=>`<span class="tag">${esc(p)}</span>`).join(" ") || '<span class="tag">none</span>'}</div>${x.customization?`<div class="small" style="margin-top:4px">🎨 <strong>Customizes:</strong> ${customizationSummary(x.customization).map(esc).join(" · ") || "browser UI"}</div>`:""}</div><span class="switch"><input type="checkbox" data-en="${x.id}" ${x.enabled?"checked":""}><i></i></span></div><div style="margin-top:8px"><button data-un="${x.id}">Uninstall</button> <button disabled title="Extension JavaScript never executes in this build">Extension settings (runtime pending)</button></div></div>`).join("") || '<p class="muted">No extensions installed.</p>'}</div>
+  <div id="dev-area">${settings.developerMode?`<h2>Developer mode — .helx manifest validator</h2><textarea id="mani" rows="7" style="width:100%">${esc(JSON.stringify(SAMPLE_MANIFEST,null,2))}</textarea><p><button id="val">Validate manifest</button> <button id="dev-install">Install from manifest (developer)</button> <button id="load-theme">Load theme-pack sample</button> <span id="val-r"></span></p><p class="small muted">Developer installs add a registry entry. Code never runs; a customization block applies while the extension is enabled. New extensions start disabled.</p>`:''}</div></div>`;
   el.querySelector("#helx-file")?.addEventListener("change", async e => { const out = el.querySelector("#helx-r"); const file = e.target.files[0]; if (!file) return;
-    try { const { extension, fileList } = await parseHelx(await file.arrayBuffer());
-      if (!confirm(`Install "${extension.name}" v${extension.version} by ${extension.developer}?\n\nFiles: ${fileList.join(", ")}\nRequested permissions:\n${extension.permissions.join(", ") || "(none)"}\n\nThe .helx runtime does not exist yet, so this code will NOT run. Add to the registry (disabled)?`)) return;
+    try { const { extension, customization, fileList } = await parseHelx(await file.arrayBuffer());
+      const changes = customizationSummary(customization);
+      if (!confirm(`Install "${extension.name}" v${extension.version} by ${extension.developer}?\n\nFiles: ${fileList.join(", ")}\nRequested permissions:\n${extension.permissions.join(", ") || "(none)"}\n${changes.length ? `\nThis package will customize your browser (applied while enabled):\n• ${changes.join("\n• ")}\n` : ""}\nExtension code will NOT run. Add to the registry (disabled — enable it to apply customization)?`)) return;
       const list = store.get("extensions.installed", INSTALLED_SEED).filter(x => x.id !== extension.id); list.push({ ...extension, fromPackage: file.name }); store.set("extensions.installed", list); renderContent();
     } catch (err) { out.textContent = "✗ " + err.message; out.style.color = "var(--danger)"; } });
   el.querySelector("#to-store").onclick = e => { e.preventDefault(); navigate("heltava://store"); };
   el.querySelector("#dev").onchange = e => { patch({developerMode:e.target.checked}); renderContent(); };
-  el.querySelectorAll("[data-en]").forEach(c => c.onchange = () => { const l = store.get("extensions.installed", INSTALLED_SEED); l.find(x=>x.id===c.dataset.en).enabled = c.checked; store.set("extensions.installed", l); });
-  el.querySelectorAll("[data-un]").forEach(b => b.onclick = () => { store.set("extensions.installed", store.get("extensions.installed", INSTALLED_SEED).filter(x=>x.id!==b.dataset.un)); renderContent(); });
+  el.querySelectorAll("[data-en]").forEach(c => c.onchange = () => { const l = store.get("extensions.installed", INSTALLED_SEED); l.find(x=>x.id===c.dataset.en).enabled = c.checked; store.set("extensions.installed", l); applySettings(); });
+  el.querySelectorAll("[data-un]").forEach(b => b.onclick = () => { store.set("extensions.installed", store.get("extensions.installed", INSTALLED_SEED).filter(x=>x.id!==b.dataset.un)); applySettings(); renderContent(); });
+  el.querySelector("#load-theme")?.addEventListener("click", () => { el.querySelector("#mani").value = JSON.stringify(SAMPLE_THEME_MANIFEST, null, 2); el.querySelector("#val-r").textContent = "Theme-pack sample loaded — Validate, then Install, then enable it."; });
   el.querySelector("#val")?.addEventListener("click", () => { try { const r = validateHelxManifest(JSON.parse(el.querySelector("#mani").value)); el.querySelector("#val-r").textContent = r.valid ? "✓ Valid .helx manifest" : "✗ " + r.errors.join("; "); el.querySelector("#val-r").style.color = r.valid ? "var(--ok)" : "var(--danger)"; } catch { el.querySelector("#val-r").textContent = "✗ Invalid JSON"; } });
   el.querySelector("#dev-install")?.addEventListener("click", () => { const out = el.querySelector("#val-r");
     try { const ext = manifestToExtension(JSON.parse(el.querySelector("#mani").value));
-      if (!confirm(`Install "${ext.name}"?\n\nRequested permissions:\n${ext.permissions.join(", ") || "(none)"}\n\nThe extension runtime does not exist yet, so this code will NOT run. Add it to the registry (disabled)?`)) return;
+      const changes = customizationSummary(ext.customization);
+      if (!confirm(`Install "${ext.name}"?\n\nRequested permissions:\n${ext.permissions.join(", ") || "(none)"}\n${changes.length ? `\nCustomizes (while enabled):\n• ${changes.join("\n• ")}\n` : ""}\nExtension code will NOT run. Add it to the registry (disabled)?`)) return;
       const list = store.get("extensions.installed", INSTALLED_SEED).filter(x => x.id !== ext.id); list.push(ext); store.set("extensions.installed", list); renderContent();
     } catch (err) { out.textContent = "✗ " + err.message; out.style.color = "var(--danger)"; } });
 }
 function storePage(el) {
   let cat = "All", term = "";
   const draw = () => { const list = CATALOG.filter(x => (cat==="All"||x.category===cat) && (x.name+x.desc+x.developer).toLowerCase().includes(term.toLowerCase()));
-    el.querySelector("#store-list").innerHTML = list.map(x=>`<div class="card"><div class="card-head"><div class="ext-ico">${EXT_ICONS[x.id]||"🧩"}</div><div style="flex:1"><strong>${esc(x.name)}</strong> <span class="tag">v${esc(x.version)}</span> <span class="tag">★ ${x.rating}</span><div class="muted small">by ${esc(x.developer)} · ${esc(x.category)} · Updated ${x.updated}</div><div>${esc(x.desc)}</div><div class="small">Permissions: ${x.permissions.map(p=>`<span class="tag">${esc(p)}</span>`).join(" ")}</div></div></div><p><button disabled title="Extensions cannot be installed until the extension runtime exists">Install</button> <span class="small muted">Not installable yet — the extension runtime does not exist in 0.1. Catalog will be served from a public GitHub repository (see docs).</span></p></div>`).join("") || '<p class="muted">No extensions match.</p>'; };
+    el.querySelector("#store-list").innerHTML = list.map(x=>`<div class="card"><div class="card-head"><div class="ext-ico">${EXT_ICONS[x.id]||"🧩"}</div><div style="flex:1"><strong>${esc(x.name)}</strong> <span class="tag">v${esc(x.version)}</span> <span class="tag">★ ${x.rating}</span><div class="muted small">by ${esc(x.developer)} · ${esc(x.category)} · Updated ${x.updated}</div><div>${esc(x.desc)}</div><div class="small">Permissions: ${x.permissions.map(p=>`<span class="tag">${esc(p)}</span>`).join(" ") || '<span class="tag">none</span>'} ${x.customization?'<span class="tag">🎨 Theme/UI pack — install the .helx via Extension Manager</span>':""}</div></div></div><p><button disabled title="Extensions cannot be installed until the extension runtime exists">Install</button> <span class="small muted">Not installable yet — the extension runtime does not exist in 0.1. Catalog will be served from a public GitHub repository (see docs).</span></p></div>`).join("") || '<p class="muted">No extensions match.</p>'; };
   el.innerHTML = `<div class="page-inner"><h1>Heltava Extension Store</h1><p class="muted">Native format: <code>.helx</code> · Distribution (planned): public GitHub repository catalog.</p>
   <form id="store-search" class="big-search" style="margin:12px 0"><input type="text" placeholder="Search extensions" aria-label="Search extensions"><button>Search</button></form>
   <div class="catbar">${EXT_CATS.map(c=>`<button data-c="${c}">${c}</button>`).join("")}</div>
