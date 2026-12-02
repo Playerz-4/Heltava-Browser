@@ -1,6 +1,18 @@
 # SignPath application — copy-paste kit (Route A, CHOSEN 2026-12)
 Owner: open https://signpath.org/apply and paste the answers below.
 Prerequisite: 2FA enabled on the GitHub account (SignPath requires MFA) — done 2026-12-01.
+
+**Young maintainer note (project owner is 13):** code signing is based on legal
+ownership/responsibility (SignPath's own terms say certificates attach to a legal
+entity), and the form creates an account in a real name + email and asks the
+applicant to agree to a Code of Conduct and personal-data processing. So: do NOT
+fill it in with fake details, and do NOT do it alone — a parent/guardian should
+sit with you, and the First Name / Last Name / Email fields should be THEIRS
+(they become the SignPath account holder and release Approver; you stay the
+developer/Author). Never share passwords, 2FA codes, or the API token with
+anyone — including in this chat or GitHub issues; tokens go only into the
+official signpath.org site and GitHub repo Settings. If no adult is available
+yet, park the application — development continues unsigned meanwhile.
 Fields below match the live form at signpath.org/apply (verified 2026-12-01).
 Anything in <angle brackets> is personal to the owner — never share tokens in chat/issues.
 
