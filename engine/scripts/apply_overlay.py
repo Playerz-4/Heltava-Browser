@@ -62,7 +62,7 @@ def main() -> int:
     print(("DRY-RUN copy " if a.dry_run else "copy ") + f"{mc.relative_to(ROOT)} -> {src/'heltava-mozconfig.common'}")
     if not a.dry_run:
         shutil.copy2(mc, src / "heltava-mozconfig.common")
-        info = {"app": "heltava", "heltavaVersion": "1.3.8-alpha", "geckoPin": PIN, "overlayFiles": len(ops),
+        info = {"app": "heltava", "heltavaVersion": "1.3.9-alpha", "geckoPin": PIN, "overlayFiles": len(ops),
                 "appliedAtUtc": datetime.now(timezone.utc).isoformat(), "note": "Overlay applied; a Gecko build has not been run by this script."}
         (src / "BUILDINFO.heltava.json").write_text(json.dumps(info, indent=2))
     if a.with_patches:

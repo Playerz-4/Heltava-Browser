@@ -1,8 +1,8 @@
 1 ICON "heltava.ico"
 1 RT_MANIFEST "app.manifest"
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 1,3,8,0
-PRODUCTVERSION 1,3,8,0
+FILEVERSION 1,3,9,0
+PRODUCTVERSION 1,3,9,0
 FILEOS 0x40004
 FILETYPE 0x1
 BEGIN
@@ -12,11 +12,11 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "Heltava"
       VALUE "FileDescription", "Heltava Browser - Native Preview (text rendering; not the Gecko build)"
-      VALUE "FileVersion", "1.3.8-alpha"
+      VALUE "FileVersion", "1.3.9-alpha"
       VALUE "InternalName", "heltava"
       VALUE "OriginalFilename", "heltava.exe"
       VALUE "ProductName", "Heltava Browser"
-      VALUE "ProductVersion", "1.3.8-alpha"
+      VALUE "ProductVersion", "1.3.9-alpha"
     END
   END
   BLOCK "VarFileInfo"

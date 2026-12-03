@@ -108,6 +108,15 @@ jobs:
               if ($LASTEXITCODE -ne 0) { Write-Host "::error::Self-signing failed for $exe"; exit 1 }
               Write-Host "::notice::$exe self-signed as CN=Heltava (Self-Signed), thumbprint $($cert.Thumbprint)"
             }
+            # Also sign the bundled PowerShell installer script with the same cert,
+            # so GitHub (not the user) has signed every executable file we ship.
+            $storeCert = Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation Cert:\\CurrentUser\\My -Password (ConvertTo-SecureString $pw -AsPlainText -Force)
+            $ps1Path = "app\\windows\\Install-HeltavaCertificate.ps1"
+            $sig = Set-AuthenticodeSignature -FilePath $ps1Path -Certificate $storeCert -HashAlgorithm SHA256 -TimestampServer "http://timestamp.digicert.com" -ErrorAction SilentlyContinue
+            if (!$sig -or !$sig.SignerCertificate) { $sig = Set-AuthenticodeSignature -FilePath $ps1Path -Certificate $storeCert -HashAlgorithm SHA256 }
+            $check = Get-AuthenticodeSignature $ps1Path
+            if (!$check.SignerCertificate -or $check.SignerCertificate.Subject -notlike "*Heltava*") { Write-Host "::error::Failed to self-sign $ps1Path"; exit 1 }
+            Write-Host "::notice::$ps1Path self-signed as CN=Heltava (Self-Signed) (signature status: $($check.Status) - chain untrusted until the bundled .cer is installed)"
             "HELTAVA_SELF_SIGNED=true" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
             Write-Host "::warning::Release is SELF-SIGNED (ephemeral certificate, no secrets) - local trust only, NOT Microsoft-trusted (Smart App Control may still block)"
           } finally { Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue }
@@ -128,6 +137,8 @@ jobs:
               $s = Get-AuthenticodeSignature $f
               if (!$s.SignerCertificate -or $s.SignerCertificate.Subject -notlike "*Heltava*") { Write-Host "::error::$f lacks the expected Heltava self-signed signature"; exit 1 }
             }
+            $psCheck = Get-AuthenticodeSignature "app\\windows\\Install-HeltavaCertificate.ps1"
+            if (!$psCheck.SignerCertificate -or $psCheck.SignerCertificate.Subject -notlike "*Heltava*") { Write-Host "::error::Install-HeltavaCertificate.ps1 lacks the expected Heltava self-signed signature"; exit 1 }
             Write-Host "::warning::Shipping SELF-SIGNED - trusted only on PCs where Heltava-SelfSign.cer is installed; Smart App Control may still block"
           } elseif ($env:SIGN_CONFIGURED -ne "true") { Write-Host "::warning::No signing route configured - shipping UNSIGNED (Windows may block; activate a route in docs/SIGNING.md)" }
       - name: Hash and zip (after signing, so hashes cover signed files)
