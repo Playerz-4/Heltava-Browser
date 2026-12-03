@@ -1,12 +1,15 @@
 # Windows code signing — status and options
 
-## STATUS (2026-12-02): no active signing route
+## STATUS (2026-12-02): automatic self-signing ON; no trusted route
 Owner decisions: SignPath Foundation route **scrapped entirely** (2026-12-02,
-pipeline steps, config, and application kit removed); self-signing route
-scrapped (2026-12-02); the MSI installer route was removed earlier.
-**Current releases are UNSIGNED**, and CI says so loudly on every build
-(`::warning:: No signing route configured - shipping UNSIGNED`). Never call a
-release signed unless the gate below verifies `Valid`.
+pipeline steps, config, and application kit removed); the MSI installer
+route was removed earlier; self-signing was first built with owner-held
+secrets, scrapped, then re-added **with no secrets** (2026-12-02): CI mints
+an ephemeral self-signed certificate per build and signs every exe
+(`docs/SELF_SIGNING.md`). **Current releases are SELF-SIGNED — a real
+signature, but not Microsoft-trusted** (Smart App Control may still block).
+Never call a release "signed" without the word "self-signed" unless the
+gate below verifies `Valid` from a trusted route.
 
 ## Why signing matters (root cause, researched)
 "Windows cannot access the specified device, path, or file" on launch is a

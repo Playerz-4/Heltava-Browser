@@ -81,6 +81,38 @@ jobs:
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
+      # Self-signing (automatic, NO secrets): CI mints an ephemeral self-signed
+      # certificate on the runner, signs all exes, and bundles the public cert.
+      # NOT Microsoft-trusted - Smart App Control may still block; trusted only
+      # on PCs where Heltava-SelfSign.cer is installed. Key is never stored.
+      - name: Self-sign exes (automatic when Azure signing not configured)
+        if: vars.AZURE_SIGNING_ACCOUNT == ''
+        shell: pwsh
+        run: |
+          $rsa = [System.Security.Cryptography.RSA]::Create(3072)
+          $req = New-Object System.Security.Cryptography.X509Certificates.CertificateRequest("CN=Heltava (Self-Signed)", $rsa, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+          $oids = New-Object System.Security.Cryptography.OidCollection
+          $oids.Add((New-Object System.Security.Cryptography.Oid("1.3.6.1.5.5.7.3.3"))) | Out-Null
+          $req.CertificateExtensions.Add((New-Object System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension($oids, $false)))
+          $req.CertificateExtensions.Add((New-Object System.Security.Cryptography.X509Certificates.X509KeyUsageExtension([System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature, $false)))
+          $cert = $req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddDays(-1), [DateTimeOffset]::UtcNow.AddYears(3))
+          $pw = [Guid]::NewGuid().ToString("N")
+          $pfxPath = Join-Path $env:RUNNER_TEMP "heltava-selfsign.pfx"
+          try {
+            [IO.File]::WriteAllBytes($pfxPath, $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx, $pw))
+            [IO.File]::WriteAllBytes("dist\Heltava-SelfSign.cer", $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "\\x64\\" } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+            if (!$signtool) { $signtool = (Get-Command signtool.exe -ErrorAction SilentlyContinue).Source }
+            if (!$signtool) { Write-Host "::error::signtool.exe not found on runner"; exit 1 }
+            foreach ($exe in @("dist\heltava.exe", "dist\heltava-test.exe", "dist\heltava-core.exe")) {
+              & $signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $pfxPath /p $pw $exe
+              if ($LASTEXITCODE -ne 0) { Write-Host "::warning::Timestamped self-sign failed for $exe; retrying without timestamp"; & $signtool sign /fd SHA256 /f $pfxPath /p $pw $exe }
+              if ($LASTEXITCODE -ne 0) { Write-Host "::error::Self-signing failed for $exe"; exit 1 }
+              Write-Host "::notice::$exe self-signed as CN=Heltava (Self-Signed), thumbprint $($cert.Thumbprint)"
+            }
+            "HELTAVA_SELF_SIGNED=true" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            Write-Host "::warning::Release is SELF-SIGNED (ephemeral certificate, no secrets) - local trust only, NOT Microsoft-trusted (Smart App Control may still block)"
+          } finally { Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue }
       # HARD GATE: once any signing route is configured, an unsigned or
       # invalidly-signed exe FAILS the build — no version ships unsigned again.
       - name: Verify signature (hard gate when signing configured)
@@ -93,13 +125,21 @@ jobs:
             Write-Host "$f -> $($s.Status)"
             if ($env:SIGN_CONFIGURED -eq "true" -and $s.Status -ne "Valid") { Write-Host "::error::$f is not validly signed (status: $($s.Status)) - refusing to publish"; exit 1 }
           }
-          if ($env:SIGN_CONFIGURED -ne "true") { Write-Host "::warning::No signing route configured - shipping UNSIGNED (Windows may block; activate a route in docs/SIGNING.md)" }
+          if ($env:SIGN_CONFIGURED -ne "true" -and $env:HELTAVA_SELF_SIGNED -eq "true") {
+            foreach ($f in @("dist\heltava.exe", "dist\heltava-test.exe", "dist\heltava-core.exe")) {
+              $s = Get-AuthenticodeSignature $f
+              if (!$s.SignerCertificate -or $s.SignerCertificate.Subject -notlike "*Heltava*") { Write-Host "::error::$f lacks the expected Heltava self-signed signature"; exit 1 }
+            }
+            Write-Host "::warning::Shipping SELF-SIGNED - trusted only on PCs where Heltava-SelfSign.cer is installed; Smart App Control may still block"
+          } elseif ($env:SIGN_CONFIGURED -ne "true") { Write-Host "::warning::No signing route configured - shipping UNSIGNED (Windows may block; activate a route in docs/SIGNING.md)" }
       - name: Hash and zip (after signing, so hashes cover signed files)
         shell: pwsh
         run: |
           Get-Item dist\heltava.exe | Select-Object Name, Length
           Get-FileHash dist\heltava.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  heltava.exe" } | Out-File -Encoding ascii dist\heltava.exe.sha256
-          Compress-Archive -Path dist\heltava.exe, dist\heltava-test.exe, dist\heltava-core.exe, app\windows\Run-Heltava.cmd, app\windows\TROUBLESHOOT.txt -DestinationPath dist\heltava-win64.zip
+          $zipFiles = @("dist\heltava.exe", "dist\heltava-test.exe", "dist\heltava-core.exe", "app\windows\Run-Heltava.cmd", "app\windows\TROUBLESHOOT.txt")
+          if (Test-Path dist\Heltava-SelfSign.cer) { $zipFiles += "dist\Heltava-SelfSign.cer"; $zipFiles += "app\windows\Install-HeltavaCertificate.ps1" }
+          Compress-Archive -Path $zipFiles -DestinationPath dist\heltava-win64.zip
       - name: Smoke-test Windows binaries
         shell: pwsh
         run: |

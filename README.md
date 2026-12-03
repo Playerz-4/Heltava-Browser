@@ -59,10 +59,12 @@ Sharp & flat: ≤2px corner radius, 1px borders, compact toolbars, no gradients,
 controls. Dark charcoal default + Light + System themes and custom accent colours.
 
 ## Code signing policy
-**Status: no active signing route — current releases are unsigned**, and CI
-states that on every build. Windows builds will be Authenticode-signed in CI
-if/when a trusted signing route is configured (the CI gate is wired and
-dormant; details and options: `docs/SIGNING.md`).
+**Status: releases are self-signed automatically in CI (no secrets)** — a
+real Authenticode signature from an ephemeral `CN=Heltava (Self-Signed)`
+certificate minted per build (`docs/SELF_SIGNING.md`). This is **not**
+Microsoft-trusted: Smart App Control may still block downloads, and CI
+labels builds accordingly. If a trusted route (e.g. Azure) is ever
+configured, the CI gate hard-verifies it instead (details: `docs/SIGNING.md`).
 
 - **What gets signed (when a route is active):** `heltava.exe`,
   `heltava-test.exe`, and `heltava-core.exe` in the `heltava-win64.zip`
