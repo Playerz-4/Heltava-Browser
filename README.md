@@ -67,7 +67,7 @@ labels builds accordingly. If a trusted route (e.g. Azure) is ever
 configured, the CI gate hard-verifies it instead (details: `docs/SIGNING.md`).
 
 - **What gets signed (when a route is active):** `heltava.exe`,
-  `heltava-test.exe`, and `heltava-core.exe` in the `heltava-win64.zip`
+  `heltava.exe` in the `heltava-win64.zip`
   GitHub Release asset — only binaries built by
   `.github/workflows/windows-exe.yml` from a release tag of this repository.
   Local/hand-built binaries are never signed or distributed as releases.

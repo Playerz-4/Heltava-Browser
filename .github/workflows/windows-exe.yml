@@ -58,8 +58,6 @@ jobs:
           name: heltava-msvc-win64
           path: |
             dist/heltava.exe
-            dist/heltava-test.exe
-            dist/heltava-core.exe
           if-no-files-found: error
       # Route B: Azure Artifact Signing (~$9.99/mo, own-name cert, fully
       # automatic via OIDC).
@@ -104,7 +102,7 @@ jobs:
             $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "\\x64\\" } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
             if (!$signtool) { $signtool = (Get-Command signtool.exe -ErrorAction SilentlyContinue).Source }
             if (!$signtool) { Write-Host "::error::signtool.exe not found on runner"; exit 1 }
-            foreach ($exe in @("dist\heltava.exe", "dist\heltava-test.exe", "dist\heltava-core.exe")) {
+            foreach ($exe in @("dist\heltava.exe")) {
               & $signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $pfxPath /p $pw $exe
               if ($LASTEXITCODE -ne 0) { Write-Host "::warning::Timestamped self-sign failed for $exe; retrying without timestamp"; & $signtool sign /fd SHA256 /f $pfxPath /p $pw $exe }
               if ($LASTEXITCODE -ne 0) { Write-Host "::error::Self-signing failed for $exe"; exit 1 }
@@ -120,13 +118,13 @@ jobs:
         env:
           SIGN_CONFIGURED: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
         run: |
-          foreach ($f in @("dist\heltava.exe", "dist\heltava-test.exe", "dist\heltava-core.exe")) {
+          foreach ($f in @("dist\heltava.exe")) {
             $s = Get-AuthenticodeSignature $f
             Write-Host "$f -> $($s.Status)"
             if ($env:SIGN_CONFIGURED -eq "true" -and $s.Status -ne "Valid") { Write-Host "::error::$f is not validly signed (status: $($s.Status)) - refusing to publish"; exit 1 }
           }
           if ($env:SIGN_CONFIGURED -ne "true" -and $env:HELTAVA_SELF_SIGNED -eq "true") {
-            foreach ($f in @("dist\heltava.exe", "dist\heltava-test.exe", "dist\heltava-core.exe")) {
+            foreach ($f in @("dist\heltava.exe")) {
               $s = Get-AuthenticodeSignature $f
               if (!$s.SignerCertificate -or $s.SignerCertificate.Subject -notlike "*Heltava*") { Write-Host "::error::$f lacks the expected Heltava self-signed signature"; exit 1 }
             }
@@ -137,13 +135,13 @@ jobs:
         run: |
           Get-Item dist\heltava.exe | Select-Object Name, Length
           Get-FileHash dist\heltava.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  heltava.exe" } | Out-File -Encoding ascii dist\heltava.exe.sha256
-          $zipFiles = @("dist\heltava.exe", "dist\heltava-test.exe", "dist\heltava-core.exe", "app\windows\Run-Heltava.cmd", "app\windows\TROUBLESHOOT.txt")
+          $zipFiles = @("dist\heltava.exe", "app\windows\TROUBLESHOOT.txt")
           if (Test-Path dist\Heltava-SelfSign.cer) { $zipFiles += "dist\Heltava-SelfSign.cer"; $zipFiles += "app\windows\Install-HeltavaCertificate.ps1" }
           Compress-Archive -Path $zipFiles -DestinationPath dist\heltava-win64.zip
       - name: Smoke-test Windows binaries
         shell: pwsh
         run: |
-          foreach ($exe in @("dist\heltava-test.exe", "dist\heltava.exe")) {
+          foreach ($exe in @("dist\heltava.exe")) {
             try {
               $proc = Start-Process -FilePath $exe -PassThru -ErrorAction Stop
               Start-Sleep -Seconds 3
@@ -163,7 +161,7 @@ jobs:
           $mpcmd = if ($mp) { Join-Path $mp.FullName "MpCmdRun.exe" } else { "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
           if (!(Test-Path $mpcmd)) { Write-Host "::warning::MpCmdRun.exe not found on runner; Defender scan skipped"; exit 0 }
           $detected = $false
-          foreach ($exe in @("dist\heltava.exe", "dist\heltava-test.exe", "dist\heltava-core.exe")) {
+          foreach ($exe in @("dist\heltava.exe")) {
             $scanOut = & $mpcmd -Scan -ScanType 3 -File $exe -DisableRemediation 2>&1
             $code = $LASTEXITCODE
             Write-Host "::notice::Defender scan $exe exit code: $code"
@@ -182,7 +180,7 @@ jobs:
           $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform" -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
           $mpcmd = if ($mp) { Join-Path $mp.FullName "MpCmdRun.exe" } else { "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
           if (Test-Path $mpcmd) {
-            foreach ($exe in @("dist\heltava.exe", "dist\heltava-test.exe", "dist\heltava-core.exe")) {
+            foreach ($exe in @("dist\heltava.exe")) {
               Write-Host "Submitting $exe to Microsoft sample analysis (best effort)..."
               & $mpcmd -SubmitSamples -SendSamples -Path $exe
               Write-Host "Submission exit code for $exe: $LASTEXITCODE"

@@ -8,7 +8,7 @@ Windows release build now signs itself in CI:
    using .NET — the private key exists only in the runner's temp folder and
    is deleted when the build ends. **No secrets, no stored keys, nothing for
    the owner to set up.**
-2. `signtool` signs `heltava.exe`, `heltava-test.exe`, and `heltava-core.exe`
+2. `signtool` signs `heltava.exe`
    (SHA-256, timestamped, with an untimestamped retry).
 3. CI verifies each file carries the Heltava self-signed signature (build
    fails if missing), then bundles the **public** certificate as

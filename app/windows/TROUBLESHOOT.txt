@@ -4,51 +4,39 @@ That dialog is shown BEFORE the app starts: a Windows security layer
 refused the launch (permissions / blocked download / Defender /
 Smart App Control / school-work policy). The app itself never ran.
 Microsoft lists exactly these causes for this message; Smart App
-Control blocks unknown UNSIGNED apps with no per-app exception
-(developer fix: code signing - being set up, see docs/SIGNING.md).
+Control blocks unknown apps that lack a Microsoft-trusted signature,
+with no per-app exception (see docs/SIGNING.md).
 
-EVERY NEW VERSION = NEW UNKNOWN FILE: if you unblocked/allowed 1.2.x and
-a newer build is blocked again, that is expected - repeat the step once
-per version. Easiest: double-click Run-Heltava.cmd in the extracted
-folder (unblocks + launches). Or manually:
+THE ZIP CONTAINS ONE APP: heltava.exe. It is signed by GitHub Actions
+with Heltava's own self-signed certificate (Heltava-SelfSign.cer is the
+public half). Nobody needs to sign anything locally.
 
-SELF-SIGNED RELEASES (this zip contains Heltava-SelfSign.cer):
-Heltava releases are signed with our own certificate, created fresh by CI
-for every release. Windows does not know it yet. With a parent/guardian
-and an admin account you can trust THIS release on THIS PC: right-click
-Install-HeltavaCertificate.ps1 > Run with PowerShell as Administrator,
-check the certificate name/thumbprint, type YES. Each new release carries
-a new certificate, so repeat this once per release.
-NOTE: Smart App Control uses Microsoft's own trusted list and may STILL
-block the app even after this - self-signing is not a Microsoft ID.
-
-RUN THIS 2-MINUTE SPLIT TEST (zip contains both files):
+DO THIS IN ORDER:
 1. Delete ALL old Heltava copies. Download the LATEST heltava-win64.zip
    from https://github.com/Playerz-4/heltava-browser/releases
 2. Right-click the ZIP > Properties > Unblock > Apply. THEN Extract All.
-3. THE LADDER - double-click in this order and note the FIRST that fails:
-   heltava-test.exe (window only) -> heltava-core.exe (the exact v1.2.4
-   browser code) -> heltava.exe (current, with home/pins/search).
-   - TEST FAILS -> your PC blocks ALL unsigned apps (see below).
-   - CORE FAILS but test opens -> Windows changed its verdict on code it
-     once allowed (Defender/SAC re-block known files after updates);
-     only code signing fixes this durably (docs/SIGNING.md).
-   - CORE OPENS but heltava.exe fails -> the new feature code is the
-     trigger: report that and the developer bisects the features.
-   (Older text below says "test" - apply the same logic per-rung.)
+3. Optional but recommended (with a parent/guardian, admin account):
+   right-click Install-HeltavaCertificate.ps1 > Run with PowerShell as
+   Administrator, check the certificate name/thumbprint, type YES.
+   This tells your PC to trust this release's signature. Each release
+   uses a fresh certificate, so repeat once per release.
+4. Double-click heltava.exe.
+   - IT OPENS -> done.
+   - STILL BLOCKED -> a Windows policy layer is refusing it regardless
+     of the self-signed signature (most likely Smart App Control, which
+     only trusts Microsoft-listed certificates):
      * Windows Security > Protection history: if heltava appears,
        Actions > Allow on device, then run again.
      * Windows Security > App & browser control > Smart App Control:
-       if ON, unsigned apps cannot run (no exceptions). Personal PC:
-       you may switch it Off there (Windows may require a reset to
-       re-enable - your choice). School/work PC: it is policy - use a
-       personal PC or ask IT to allow the file.
-   - TEST OPENS, heltava.exe BLOCKED -> the full binary specifically is
-     flagged. Note the detection name in Protection history and report
-     it to the developer (exact name = exact fix).
-4. Verify your download is intact: heltava.exe size + SHA-256 are on the
+       if ON and you still cannot run it, that is the blocker. Personal
+       PC: a parent/guardian may switch it Off there (Windows may
+       require a reset to re-enable). School/work PC: it is policy -
+       use a personal PC or ask IT.
+     * Note any detection name in Protection history and report it to
+       the developer (exact name = exact fix).
+5. Verify your download is intact: heltava.exe size + SHA-256 are on the
    release page (heltava.exe.sha256). A 0 KB or vanished file means the
-   download/antivirus removed it - re-download after step 3's Allow.
+   download/antivirus removed it - re-download after step 4's Allow.
 
 Event-log decoder (Event Viewer, for the exact blocker):
 - Microsoft > Windows > CodeIntegrity > Operational, ID 3077/3089:

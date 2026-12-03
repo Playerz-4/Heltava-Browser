@@ -27,7 +27,7 @@ Build (MSVC) → hash/zip **after** any signing → smoke-test (binaries are
 launched on the Windows runner) → Defender scan → attach to the GitHub
 Release. The signature gate is dormant until a route is configured: once
 `AZURE_SIGNING_ACCOUNT` is set, `Get-AuthenticodeSignature` must report
-`Valid` for `heltava.exe`, `heltava-test.exe`, and `heltava-core.exe` or the
+`Valid` for `heltava.exe` or the
 build fails — no configured release can ship unsigned.
 
 ## Remaining option — Azure Artifact Signing (~$9.99/mo, fully automatic)
