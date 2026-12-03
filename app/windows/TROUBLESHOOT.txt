@@ -8,19 +8,15 @@ Control blocks unknown apps that lack a Microsoft-trusted signature,
 with no per-app exception (see docs/SIGNING.md).
 
 THE ZIP CONTAINS ONE APP: heltava.exe. It is signed by GitHub Actions
-with Heltava's own self-signed certificate (Heltava-SelfSign.cer is the
-public half). Nobody needs to sign anything locally.
+with Heltava's own self-signed certificate. Nobody signs or installs
+anything locally - the signature is inside heltava.exe (right-click it >
+Properties > Digital Signatures).
 
 DO THIS IN ORDER:
 1. Delete ALL old Heltava copies. Download the LATEST heltava-win64.zip
    from https://github.com/Playerz-4/heltava-browser/releases
 2. Right-click the ZIP > Properties > Unblock > Apply. THEN Extract All.
-3. Optional but recommended (with a parent/guardian, admin account):
-   right-click Install-HeltavaCertificate.ps1 > Run with PowerShell as
-   Administrator, check the certificate name/thumbprint, type YES.
-   This tells your PC to trust this release's signature. Each release
-   uses a fresh certificate, so repeat once per release.
-4. Double-click heltava.exe.
+3. Double-click heltava.exe.
    - IT OPENS -> done.
    - STILL BLOCKED -> a Windows policy layer is refusing it regardless
      of the self-signed signature (most likely Smart App Control, which
