@@ -548,9 +548,7 @@ static void Layout(HWND hwnd) {
   SendMessage(g_status, WM_SIZE, 0, 0);
 }
 /* ---------------- Custom tab strip (Heltava-styled, owner-drawn) ---------------- */
-static const int TABSTRIP_H = 34;
 static int g_hoverTab = -1; static bool g_hoverClose = false, g_hoverPlus = false;
-enum { ID_SETUP = 170 };
 enum { IDS_THEME_DARK = 600, IDS_THEME_LIGHT = 601, IDS_ACCENT_BASE = 620, IDS_SEARCH_BASE = 640, IDS_START_HOME = 660, IDS_START_BLANK = 661, IDS_RESTORE = 670, IDS_START = 680, IDS_CANCEL = 681 };
 static void TabStripLayout(int width, std::vector<RECT>& tabs, RECT& plus) {
   int n = g_tabList.empty() ? 1 : (int)g_tabList.size();
