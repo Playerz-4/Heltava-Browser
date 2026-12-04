@@ -27,8 +27,70 @@ static HBRUSH g_bgBrush, g_editBrush;
 
 struct SearchResult { std::wstring title, url, snippet; };
 struct Entry { std::wstring url, title, text; bool isSearch = false; std::vector<SearchResult> results; std::wstring source; };
-struct Tab { std::vector<Entry> hist; int idx = -1; };
+struct Tab { std::vector<Entry> hist; int idx = -1; std::wstring title = L"New Tab"; };
 static std::vector<Tab> g_tabList;
+static int g_activeTab = 0;
+
+static std::wstring Utf8ToWide(const std::string& s);
+static std::string WideToUtf8(const std::wstring& w);
+
+// ---- Settings (chosen in the first-run setup; persisted in settings.txt) ----
+struct Settings {
+  bool setupDone = false;
+  int theme = 0;      // 0 dark, 1 light
+  int accent = 0;     // index into ACCENTS
+  int search = 0;     // 0 Heltava Engine, 1 DuckDuckGo, 2 Bing, 3 Google
+  int startPage = 0;  // 0 Heltava Home, 1 Blank page
+  bool restore = false;
+};
+static Settings g_set;
+static const COLORREF ACCENTS[6] = { RGB(79,140,255), RGB(46,160,67), RGB(210,153,34), RGB(248,81,73), RGB(188,140,255), RGB(57,197,207) };
+static const wchar_t* ACCENT_NAMES[6] = { L"Blue", L"Green", L"Amber", L"Red", L"Purple", L"Teal" };
+struct Palette { COLORREF bg, surface, surface2, border, text, muted, input; };
+static Palette Pal() {
+  return g_set.theme == 1
+    ? Palette{ RGB(236,236,236), RGB(245,245,245), RGB(255,255,255), RGB(185,185,185), RGB(27,27,27), RGB(95,95,95), RGB(255,255,255) }
+    : Palette{ RGB(20,21,23), RGB(29,30,33), RGB(36,37,41), RGB(58,59,65), RGB(233,233,234), RGB(156,157,164), RGB(23,24,26) };
+}
+static COLORREF Accent() { return ACCENTS[g_set.accent % 6]; }
+static std::wstring DataDir() {
+  wchar_t buf[MAX_PATH]; DWORD n = GetEnvironmentVariable(L"LOCALAPPDATA", buf, MAX_PATH);
+  std::wstring dir = n ? std::wstring(buf) + L"\\Heltava" : L".";
+  CreateDirectory(dir.c_str(), nullptr);
+  return dir;
+}
+static void SaveSettings() {
+  std::ofstream f(WideToUtf8(DataDir() + L"\\settings.txt"), std::ios::binary);
+  f << "setupDone=" << (g_set.setupDone ? 1 : 0) << "\ntheme=" << g_set.theme << "\naccent=" << g_set.accent
+    << "\nsearch=" << g_set.search << "\nstartPage=" << g_set.startPage << "\nrestore=" << (g_set.restore ? 1 : 0) << "\n";
+}
+static void LoadSettings() {
+  std::ifstream f(WideToUtf8(DataDir() + L"\\settings.txt"), std::ios::binary);
+  if (!f) return;
+  std::string line;
+  auto geti = [](const std::string& s, int dflt) { try { return std::stoi(s); } catch (...) { return dflt; } };
+  while (std::getline(f, line)) {
+    size_t eq = line.find('='); if (eq == std::string::npos) continue;
+    std::string k = line.substr(0, eq); int v = geti(line.substr(eq + 1), 0);
+    if (k == "setupDone") g_set.setupDone = v != 0;
+    else if (k == "theme") g_set.theme = v == 1 ? 1 : 0;
+    else if (k == "accent") g_set.accent = v >= 0 && v < 6 ? v : 0;
+    else if (k == "search") g_set.search = v >= 0 && v < 4 ? v : 0;
+    else if (k == "startPage") g_set.startPage = v == 1 ? 1 : 0;
+    else if (k == "restore") g_set.restore = v != 0;
+  }
+}
+static void SaveSession() {
+  std::ofstream f(WideToUtf8(DataDir() + L"\\session.txt"), std::ios::binary);
+  for (auto& t : g_tabList) if (t.idx >= 0 && t.idx < (int)t.hist.size()) f << WideToUtf8(t.hist[t.idx].url) << "\n";
+}
+static std::vector<std::wstring> LoadSession() {
+  std::vector<std::wstring> urls;
+  std::ifstream f(WideToUtf8(DataDir() + L"\\session.txt"), std::ios::binary);
+  std::string line;
+  while (std::getline(f, line)) { if (!line.empty() && line.back() == '\r') line.pop_back(); if (!line.empty()) urls.push_back(Utf8ToWide(line)); }
+  return urls;
+}
 static int g_fetchSeq = 0;
 enum View { VIEW_HOME, VIEW_TEXT, VIEW_SEARCH };
 static View g_view = VIEW_HOME;
@@ -260,12 +322,7 @@ static void FetchSearch(FetchResult* result, const std::wstring& query) {
   if (!result->isSearch) result->text = L"No results could be loaded for \u201C" + query + L"\u201D.\r\n\r\nCheck your connection. For Heltava Engine results, run the dev backend:\r\n  node search/backend/server.mjs   (repo folder search/backend)";
 }
 // ---- Pins persistence ----------------------------------------------------
-static std::wstring PinsPath() {
-  wchar_t buf[MAX_PATH]; DWORD n = GetEnvironmentVariable(L"LOCALAPPDATA", buf, MAX_PATH);
-  std::wstring dir = n ? std::wstring(buf) + L"\\Heltava" : L".";
-  CreateDirectory(dir.c_str(), nullptr);
-  return dir + L"\\pins.txt";
-}
+static std::wstring PinsPath() { return DataDir() + L"\\pins.txt"; }
 static void SavePins() {
   std::ofstream f(WideToUtf8(PinsPath()), std::ios::binary);
   for (auto& pin : g_pins) f << WideToUtf8(pin.title) << "\t" << WideToUtf8(pin.url) << "\n";
@@ -290,16 +347,18 @@ static void LoadPins() {
   }
 }
 // ---- UI state --------------------------------------------------------------
-static int CurrentTab() { return (int)SendMessage(g_tabs, TCM_GETCURSEL, 0, 0); }
+static const UINT WM_TAB_ACTIVATE = WM_APP + 2;
+static const UINT WM_TAB_CLOSE = WM_APP + 3;
+static int CurrentTab() { return g_tabList.empty() ? -1 : (g_activeTab < (int)g_tabList.size() ? g_activeTab : (int)g_tabList.size() - 1); }
 static Entry* CurrentEntry() {
   int pos = CurrentTab(); if (pos < 0 || pos >= (int)g_tabList.size()) return nullptr;
   Tab& tab = g_tabList[pos]; if (tab.idx < 0 || tab.idx >= (int)tab.hist.size()) return nullptr;
   return &tab.hist[tab.idx];
 }
 static void SetTabTitle(int pos, const std::wstring& title) {
-  std::wstring t = title.size() > 28 ? title.substr(0, 28) + L"\u2026" : title;
-  TCITEM item{}; item.mask = TCIF_TEXT; item.pszText = (LPWSTR)t.c_str();
-  SendMessage(g_tabs, TCM_SETITEM, pos, (LPARAM)&item);
+  if (pos < 0 || pos >= (int)g_tabList.size()) return;
+  g_tabList[pos].title = title.empty() ? L"New Tab" : title;
+  if (g_tabs) InvalidateRect(g_tabs, nullptr, TRUE);
 }
 static void Layout(HWND hwnd);
 static void ApplyView() {
@@ -349,6 +408,20 @@ static void PushEntry(int pos, const Entry& e) {
   if (pos == CurrentTab()) ShowEntry();
 }
 static void DoSearch(const std::wstring& query, int tabPos) {
+  if (g_set.search != 0) { // user picked a web search provider in setup
+    static const wchar_t* bases[4] = { L"", L"https://duckduckgo.com/html/?q=", L"https://www.bing.com/search?q=", L"https://www.google.com/search?q=" };
+    static const wchar_t* names[4] = { L"", L"DuckDuckGo", L"Bing", L"Google" };
+    std::wstring url = std::wstring(bases[g_set.search]) + UrlEncode(query);
+    SetWindowText(g_status, (L"Searching " + std::wstring(names[g_set.search]) + L" for \u201C" + query + L"\u201D\u2026").c_str());
+    auto* result = new FetchResult{ ++g_fetchSeq, tabPos, url, query + L" \u2014 " + names[g_set.search], L"" };
+    std::thread([result]() {
+      std::wstring title, text, err;
+      if (FetchUrl(result->url, title, text, err)) { result->title = title.empty() ? result->url : title; result->text = text; }
+      else result->text = L"Could not load search results.\r\n\r\n" + err;
+      PostMessage(g_main, WM_FETCH_DONE, 0, (LPARAM)result);
+    }).detach();
+    return;
+  }
   SetWindowText(g_status, (L"Searching Heltava Engine for \u201C" + query + L"\u201D\u2026").c_str());
   auto* result = new FetchResult{ ++g_fetchSeq, tabPos, L"heltava://search?q=" + UrlEncode(query), query + L" \u2014 Heltava Search", L"", false, {}, L"" };
   std::thread([result, query]() { FetchSearch(result, query); PostMessage(g_main, WM_FETCH_DONE, 0, (LPARAM)result); }).detach();
@@ -388,13 +461,30 @@ static void PinCurrent() {
   SavePins(); RebuildTiles();
   SetWindowText(g_status, (L"Pinned: " + g_pins.back().title).c_str());
 }
+static void ShowEntry();
 static void NewTab(const std::wstring& url = L"about:home") {
   g_tabList.push_back(Tab());
   int pos = (int)g_tabList.size() - 1;
-  TCITEM item{}; item.mask = TCIF_TEXT; item.pszText = (LPWSTR)L"New Tab";
-  SendMessage(g_tabs, TCM_INSERTITEM, pos, (LPARAM)&item);
-  SendMessage(g_tabs, TCM_SETCURSEL, pos, 0);
+  g_activeTab = pos;
+  if (g_tabs) InvalidateRect(g_tabs, nullptr, TRUE);
+  if (url == L"about:blank") { PushEntry(pos, { L"about:blank", L"Blank Page", L"" }); return; }
   Navigate(url);
+}
+static void CloseTabAt(int pos) {
+  if (pos < 0 || pos >= (int)g_tabList.size()) return;
+  g_tabList.erase(g_tabList.begin() + pos);
+  if (g_tabList.empty()) { NewTab(L"about:home"); return; }
+  if (g_activeTab > pos) g_activeTab--;
+  if (g_activeTab >= (int)g_tabList.size()) g_activeTab = (int)g_tabList.size() - 1;
+  if (g_tabs) InvalidateRect(g_tabs, nullptr, TRUE);
+  ShowEntry();
+}
+static void StartTabs() {
+  if (g_set.restore) {
+    auto urls = LoadSession();
+    if (!urls.empty()) { for (auto& u : urls) NewTab(u); return; }
+  }
+  NewTab(g_set.startPage == 1 ? L"about:blank" : L"about:home");
 }
 static LRESULT CALLBACK EditEnterSubclass(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
   if (msg == WM_KEYDOWN && wp == VK_RETURN) { Navigate(GetText(hwnd)); return 0; }
@@ -423,14 +513,12 @@ static void RebuildTiles() {
 static void Layout(HWND hwnd) {
   if (!hwnd) return;
   RECT r; GetClientRect(hwnd, &r); int w = r.right, h = r.bottom;
-  MoveWindow(g_tabs, 0, 0, w - 112, 30, TRUE);
-  MoveWindow(GetDlgItem(hwnd, ID_NEW), w - 110, 2, 28, 26, TRUE);
-  MoveWindow(GetDlgItem(hwnd, ID_CLOSE), w - 80, 2, 28, 26, TRUE);
-  MoveWindow(GetDlgItem(hwnd, ID_PINBTN), w - 50, 2, 46, 26, TRUE);
-  int y = 34;
+  MoveWindow(g_tabs, 0, 0, w - 44, TABSTRIP_H, TRUE);
+  MoveWindow(GetDlgItem(hwnd, ID_SETUP), w - 40, 4, 36, 26, TRUE);
+  int y = 38;
   MoveWindow(g_back, 4, y, 34, 26, TRUE); MoveWindow(g_fwd, 40, y, 34, 26, TRUE);
   MoveWindow(GetDlgItem(hwnd, ID_RELOAD), 76, y, 34, 26, TRUE); MoveWindow(GetDlgItem(hwnd, ID_HOME), 112, y, 34, 26, TRUE);
-  MoveWindow(g_addr, 150, y + 1, w - 196, 24, TRUE); MoveWindow(GetDlgItem(hwnd, ID_GO), w - 44, y, 40, 26, TRUE);
+  MoveWindow(g_addr, 150, y + 1, w - 248, 24, TRUE); MoveWindow(GetDlgItem(hwnd, ID_GO), w - 96, y, 40, 26, TRUE); MoveWindow(GetDlgItem(hwnd, ID_PINBTN), w - 52, y, 48, 26, TRUE);
   int contentY = y + 32, contentH = h - contentY - 22;
   if (g_view == VIEW_HOME) {
     int colW = w >= 780 ? 720 : (w - 32 > 0 ? w - 32 : w);
@@ -457,13 +545,157 @@ static void Layout(HWND hwnd) {
   }
   SendMessage(g_status, WM_SIZE, 0, 0);
 }
+/* ---------------- Custom tab strip (Heltava-styled, owner-drawn) ---------------- */
+static const int TABSTRIP_H = 34;
+static int g_hoverTab = -1; static bool g_hoverClose = false, g_hoverPlus = false;
+enum { ID_SETUP = 170 };
+enum { IDS_THEME_DARK = 600, IDS_THEME_LIGHT = 601, IDS_ACCENT_BASE = 620, IDS_SEARCH_BASE = 640, IDS_START_HOME = 660, IDS_START_BLANK = 661, IDS_RESTORE = 670, IDS_START = 680, IDS_CANCEL = 681 };
+static void TabStripLayout(int width, std::vector<RECT>& tabs, RECT& plus) {
+  int n = g_tabList.empty() ? 1 : (int)g_tabList.size();
+  int tw = (width - 52) / n; if (tw > 190) tw = 190; if (tw < 64) tw = 64;
+  int x = 6; tabs.clear();
+  for (int i = 0; i < (int)g_tabList.size(); i++) { tabs.push_back({ x, 5, x + tw, TABSTRIP_H - 1 }); x += tw + 2; }
+  plus = { x + 2, 5, x + 30, TABSTRIP_H - 1 };
+}
+static void ApplyThemeVisual() {
+  if (g_bgBrush) DeleteObject(g_bgBrush);
+  if (g_editBrush) DeleteObject(g_editBrush);
+  g_bgBrush = CreateSolidBrush(Pal().bg); g_editBrush = CreateSolidBrush(Pal().input);
+  if (g_tabs) InvalidateRect(g_tabs, nullptr, TRUE);
+  if (g_main) { InvalidateRect(g_main, nullptr, TRUE); Layout(g_main); }
+}
+static LRESULT CALLBACK TabStripProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+  switch (msg) {
+  case WM_PAINT: {
+    PAINTSTRUCT ps; HDC dc = BeginPaint(hwnd, &ps);
+    RECT cr; GetClientRect(hwnd, &cr);
+    HBRUSH bg = CreateSolidBrush(Pal().bg); FillRect(dc, &cr, bg); DeleteObject(bg);
+    std::vector<RECT> tabs; RECT plus; TabStripLayout(cr.right, tabs, plus);
+    SelectObject(dc, g_font); SetBkMode(dc, TRANSPARENT);
+    for (int i = 0; i < (int)tabs.size(); i++) {
+      RECT r = tabs[i]; bool active = i == g_activeTab, hover = i == g_hoverTab;
+      HBRUSH fill = CreateSolidBrush(active ? Pal().surface2 : (hover ? Pal().surface2 : Pal().surface));
+      FillRect(dc, &r, fill); DeleteObject(fill);
+      HBRUSH br = CreateSolidBrush(Pal().border); FrameRect(dc, &r, br); DeleteObject(br);
+      if (active) { RECT top = { r.left, r.top, r.right, r.top + 3 }; HBRUSH ac = CreateSolidBrush(Accent()); FillRect(dc, &top, ac); DeleteObject(ac); }
+      RECT tr = r; tr.left += 10; tr.top += 2; tr.right -= (active || hover) ? 24 : 8;
+      SetTextColor(dc, active ? Pal().text : Pal().muted);
+      DrawText(dc, g_tabList[i].title.c_str(), -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+      if (active || (hover && g_hoverClose)) {
+        RECT xr = { r.right - 20, r.top + 7, r.right - 4, r.bottom - 5 };
+        if (active || g_hoverClose) { SetTextColor(dc, Pal().text); DrawText(dc, L"\u00D7", -1, &xr, DT_CENTER | DT_VCENTER | DT_SINGLELINE); }
+      }
+    }
+    HBRUSH pf = CreateSolidBrush(g_hoverPlus ? Pal().surface2 : Pal().surface); FillRect(dc, &plus, pf); DeleteObject(pf);
+    HBRUSH pb = CreateSolidBrush(Pal().border); FrameRect(dc, &plus, pb); DeleteObject(pb);
+    SetTextColor(dc, Pal().text); DrawText(dc, L"+", -1, &plus, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    EndPaint(hwnd, &ps); return 0;
+  }
+  case WM_MOUSEMOVE: {
+    RECT cr; GetClientRect(hwnd, &cr);
+    std::vector<RECT> tabs; RECT plus; TabStripLayout(cr.right, tabs, plus);
+    POINT pt = { (short)LOWORD(lp), (short)HIWORD(lp) };
+    int ht = -1; bool hc = false;
+    for (int i = 0; i < (int)tabs.size(); i++) if (PtInRect(&tabs[i], pt)) { ht = i; RECT xr = { tabs[i].right - 20, tabs[i].top + 7, tabs[i].right - 4, tabs[i].bottom - 5 }; hc = PtInRect(&xr, pt) != 0; }
+    bool hp = PtInRect(&plus, pt) != 0;
+    if (ht != g_hoverTab || hc != g_hoverClose || hp != g_hoverPlus) { g_hoverTab = ht; g_hoverClose = hc; g_hoverPlus = hp; InvalidateRect(hwnd, nullptr, TRUE); }
+    TRACKMOUSEEVENT tme{ sizeof(tme), TME_LEAVE, hwnd, 0 }; TrackMouseEvent(&tme);
+    return 0;
+  }
+  case WM_MOUSELEAVE: g_hoverTab = -1; g_hoverClose = false; g_hoverPlus = false; InvalidateRect(hwnd, nullptr, TRUE); return 0;
+  case WM_LBUTTONDOWN: case WM_MBUTTONDOWN: {
+    RECT cr; GetClientRect(hwnd, &cr);
+    std::vector<RECT> tabs; RECT plus; TabStripLayout(cr.right, tabs, plus);
+    POINT pt = { (short)LOWORD(lp), (short)HIWORD(lp) };
+    HWND parent = GetParent(hwnd);
+    if (msg == WM_LBUTTONDOWN && PtInRect(&plus, pt)) { SendMessage(parent, WM_COMMAND, ID_NEW, 0); return 0; }
+    for (int i = 0; i < (int)tabs.size(); i++) if (PtInRect(&tabs[i], pt)) {
+      RECT xr = { tabs[i].right - 20, tabs[i].top + 7, tabs[i].right - 4, tabs[i].bottom - 5 };
+      if (msg == WM_MBUTTONDOWN || (msg == WM_LBUTTONDOWN && PtInRect(&xr, pt))) PostMessage(parent, WM_TAB_CLOSE, i, 0);
+      else PostMessage(parent, WM_TAB_ACTIVATE, i, 0);
+      return 0;
+    }
+    return 0;
+  }
+  }
+  return DefWindowProc(hwnd, msg, wp, lp);
+}
+/* ---------------- First-run setup (choose everything) ---------------- */
+static Settings g_setupDraft; static bool g_setupFirstRun = false; static HWND g_setupWin = nullptr;
+static LRESULT CALLBACK SetupProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+  switch (msg) {
+  case WM_CREATE: {
+    g_setupWin = hwnd;
+    auto stat = [&](const wchar_t* txt, int x, int y, int w, HFONT f = nullptr) { HWND h = CreateWindow(L"STATIC", txt, WS_CHILD | WS_VISIBLE, x, y, w, 22, hwnd, nullptr, g_inst, nullptr); SendMessage(h, WM_SETFONT, (WPARAM)(f ? f : g_font), TRUE); return h; };
+    auto radio = [&](const wchar_t* txt, int id, int x, int y, int w, bool group, bool checked) { HWND h = CreateWindow(L"BUTTON", txt, WS_CHILD | WS_VISIBLE | BS_AUTORADIOBUTTON | (group ? WS_GROUP : 0), x, y, w, 22, hwnd, (HMENU)(INT_PTR)id, g_inst, nullptr); SendMessage(h, WM_SETFONT, (WPARAM)g_font, TRUE); if (checked) SendMessage(h, BM_SETCHECK, BST_CHECKED, 0); return h; };
+    HWND title = CreateWindow(L"STATIC", L"Welcome to Heltava", WS_CHILD | WS_VISIBLE, 24, 10, 480, 46, hwnd, nullptr, g_inst, nullptr);
+    SendMessage(title, WM_SETFONT, (WPARAM)g_fontTitle, TRUE);
+    stat(L"Choose how your browser looks and works. You can change all of this later.", 24, 62, 500);
+    stat(L"THEME", 24, 100, 200);
+    radio(L"Dark", IDS_THEME_DARK, 24, 124, 120, true, g_setupDraft.theme == 0);
+    radio(L"Light", IDS_THEME_LIGHT, 150, 124, 120, false, g_setupDraft.theme == 1);
+    stat(L"ACCENT COLOUR", 24, 162, 200);
+    for (int i = 0; i < 6; i++) { HWND b = CreateWindow(L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 24 + i * 52, 188, 40, 34, hwnd, (HMENU)(INT_PTR)(IDS_ACCENT_BASE + i), g_inst, nullptr); (void)b; }
+    stat(L"Click a colour to preview it as the selected accent.", 24, 228, 480);
+    stat(L"SEARCH WITH", 24, 262, 200);
+    radio(L"Heltava Engine (recommended)", IDS_SEARCH_BASE + 0, 24, 286, 250, true, g_setupDraft.search == 0);
+    radio(L"DuckDuckGo", IDS_SEARCH_BASE + 1, 280, 286, 130, false, g_setupDraft.search == 1);
+    radio(L"Bing", IDS_SEARCH_BASE + 2, 24, 312, 250, false, g_setupDraft.search == 2);
+    radio(L"Google", IDS_SEARCH_BASE + 3, 280, 312, 130, false, g_setupDraft.search == 3);
+    stat(L"WHEN HELTAVA OPENS, SHOW", 24, 348, 260);
+    radio(L"Heltava Home", IDS_START_HOME, 24, 372, 160, true, g_setupDraft.startPage == 0);
+    radio(L"Blank page", IDS_START_BLANK, 200, 372, 160, false, g_setupDraft.startPage == 1);
+    HWND restore = CreateWindow(L"BUTTON", L"Reopen my tabs from last time", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 24, 404, 320, 22, hwnd, (HMENU)IDS_RESTORE, g_inst, nullptr);
+    SendMessage(restore, WM_SETFONT, (WPARAM)g_font, TRUE);
+    if (g_setupDraft.restore) SendMessage(restore, BM_SETCHECK, BST_CHECKED, 0);
+    HWND start = CreateWindow(L"BUTTON", g_setupFirstRun ? L"Start browsing" : L"Save", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 268, 448, 150, 34, hwnd, (HMENU)IDS_START, g_inst, nullptr);
+    SendMessage(start, WM_SETFONT, (WPARAM)g_font, TRUE);
+    HWND cancel = CreateWindow(L"BUTTON", g_setupFirstRun ? L"Use defaults" : L"Cancel", WS_CHILD | WS_VISIBLE, 428, 448, 110, 34, hwnd, (HMENU)IDS_CANCEL, g_inst, nullptr);
+    SendMessage(cancel, WM_SETFONT, (WPARAM)g_font, TRUE);
+    return 0;
+  }
+  case WM_CTLCOLORSTATIC: case WM_CTLCOLORBTN: { HDC dc = (HDC)wp; SetTextColor(dc, Pal().text); SetBkColor(dc, Pal().bg); return (LRESULT)g_bgBrush; }
+  case WM_DRAWITEM: {
+    LPDRAWITEMSTRUCT dis = (LPDRAWITEMSTRUCT)lp;
+    if (dis->CtlID >= (UINT)IDS_ACCENT_BASE && dis->CtlID < (UINT)IDS_ACCENT_BASE + 6) {
+      int i = dis->CtlID - IDS_ACCENT_BASE;
+      HBRUSH b = CreateSolidBrush(ACCENTS[i]); FillRect(dis->hDC, &dis->rcItem, b); DeleteObject(b);
+      if (g_setupDraft.accent == i) { HBRUSH f1 = CreateSolidBrush(Pal().text); FrameRect(dis->hDC, &dis->rcItem, f1); DeleteObject(f1); RECT in = dis->rcItem; InflateRect(&in, -3, -3); HBRUSH f2 = CreateSolidBrush(Pal().bg); FrameRect(dis->hDC, &in, f2); DeleteObject(f2); }
+      return TRUE;
+    }
+    break;
+  }
+  case WM_COMMAND: {
+    int id = LOWORD(wp);
+    if (id == IDS_THEME_DARK || id == IDS_THEME_LIGHT) g_setupDraft.theme = id == IDS_THEME_LIGHT ? 1 : 0;
+    else if (id >= IDS_ACCENT_BASE && id < IDS_ACCENT_BASE + 6) { g_setupDraft.accent = id - IDS_ACCENT_BASE; for (int i = 0; i < 6; i++) InvalidateRect(GetDlgItem(hwnd, IDS_ACCENT_BASE + i), nullptr, TRUE); }
+    else if (id >= IDS_SEARCH_BASE && id < IDS_SEARCH_BASE + 4) g_setupDraft.search = id - IDS_SEARCH_BASE;
+    else if (id == IDS_START_HOME || id == IDS_START_BLANK) g_setupDraft.startPage = id == IDS_START_BLANK ? 1 : 0;
+    else if (id == IDS_RESTORE) g_setupDraft.restore = SendMessage(GetDlgItem(hwnd, IDS_RESTORE), BM_GETCHECK, 0, 0) == BST_CHECKED;
+    else if (id == IDS_START) { g_set = g_setupDraft; g_set.setupDone = true; SaveSettings(); ApplyThemeVisual(); DestroyWindow(hwnd); }
+    else if (id == IDS_CANCEL) { if (g_setupFirstRun) { g_set.setupDone = true; SaveSettings(); ApplyThemeVisual(); } DestroyWindow(hwnd); }
+    return 0;
+  }
+  case WM_CLOSE: if (g_setupFirstRun) { g_set.setupDone = true; SaveSettings(); } DestroyWindow(hwnd); return 0;
+  case WM_DESTROY: g_setupWin = nullptr; if (g_main) { EnableWindow(g_main, TRUE); SetActiveWindow(g_main); if (g_tabList.empty()) StartTabs(); } return 0;
+  }
+  return DefWindowProc(hwnd, msg, wp, lp);
+}
+static void ShowSetup(bool firstRun) {
+  if (g_setupWin) { SetForegroundWindow(g_setupWin); return; }
+  g_setupDraft = g_set; g_setupFirstRun = firstRun;
+  RECT mr; GetWindowRect(g_main, &mr);
+  int W = 580, H = 520, x = mr.left + ((mr.right - mr.left) - W) / 2, y = mr.top + ((mr.bottom - mr.top) - H) / 2;
+  EnableWindow(g_main, FALSE);
+  CreateWindow(L"HeltavaSetupWin", firstRun ? L"Welcome to Heltava" : L"Heltava Setup", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, x < 0 ? CW_USEDEFAULT : x, y < 0 ? CW_USEDEFAULT : y, W, H, g_main, nullptr, g_inst, nullptr);
+}
+
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   switch (msg) {
   case WM_CREATE: {
     g_main = hwnd;
-    g_tabs = CreateWindow(WC_TABCONTROL, L"", WS_CHILD | WS_VISIBLE | TCS_FLATBUTTONS, 0, 0, 10, 10, hwnd, (HMENU)ID_TABS, g_inst, nullptr);
-    SendMessage(g_tabs, WM_SETFONT, (WPARAM)g_font, TRUE);
-    MakeButton(hwnd, ID_NEW, L"+"); MakeButton(hwnd, ID_CLOSE, L"\u00D7"); MakeButton(hwnd, ID_PINBTN, L"\u2606 Pin");
+    g_tabs = CreateWindow(L"HeltavaTabStrip", L"", WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, hwnd, (HMENU)ID_TABS, g_inst, nullptr);
+    MakeButton(hwnd, ID_SETUP, L"\u2699"); MakeButton(hwnd, ID_PINBTN, L"\u2606 Pin");
     g_back = MakeButton(hwnd, ID_BACK, L"\u2190"); g_fwd = MakeButton(hwnd, ID_FWD, L"\u2192");
     MakeButton(hwnd, ID_RELOAD, L"\u27F3"); MakeButton(hwnd, ID_HOME, L"\u2302");
     g_addr = CreateWindowEx(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 0, 0, 10, 10, hwnd, (HMENU)ID_ADDR, g_inst, nullptr);
@@ -493,31 +725,35 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     SendMessage(g_homeHint, WM_SETFONT, (WPARAM)g_font, TRUE);
     g_status = CreateWindow(STATUSCLASSNAME, L"", WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, hwnd, (HMENU)ID_STATUS, g_inst, nullptr);
     LoadPins(); RebuildTiles();
-    NewTab();
+    if (g_set.setupDone) StartTabs();
     return 0;
   }
   case WM_SIZE: Layout(hwnd); return 0;
-  case WM_CTLCOLOREDIT: case WM_CTLCOLORSTATIC: case WM_CTLCOLORLISTBOX: {
-    HDC dc = (HDC)wp; SetTextColor(dc, RGB(233, 233, 234)); SetBkColor(dc, RGB(23, 24, 26)); return (LRESULT)g_editBrush;
+  case WM_ERASEBKGND: { RECT r; GetClientRect(hwnd, &r); HBRUSH b = CreateSolidBrush(Pal().bg); FillRect((HDC)wp, &r, b); DeleteObject(b); return 1; }
+  case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX: {
+    HDC dc = (HDC)wp; SetTextColor(dc, Pal().text); SetBkColor(dc, Pal().input); return (LRESULT)g_editBrush;
+  }
+  case WM_CTLCOLORSTATIC: {
+    HDC dc = (HDC)wp; SetTextColor(dc, (HWND)lp == g_homeTag ? Pal().muted : Pal().text); SetBkColor(dc, Pal().bg); return (LRESULT)g_bgBrush;
   }
   case WM_DRAWITEM: {
     LPDRAWITEMSTRUCT dis = (LPDRAWITEMSTRUCT)lp;
     if (dis->CtlID >= (UINT)ID_TILE_BASE && dis->CtlID < (UINT)(ID_TILE_BASE + (int)g_pins.size())) {
       const Pin& pin = g_pins[dis->CtlID - ID_TILE_BASE];
       bool pressed = (dis->itemState & ODS_SELECTED) != 0;
-      HBRUSH bg = CreateSolidBrush(pressed ? RGB(46, 47, 52) : RGB(29, 30, 33));
+      HBRUSH bg = CreateSolidBrush(pressed ? Pal().surface2 : Pal().surface);
       FillRect(dis->hDC, &dis->rcItem, bg); DeleteObject(bg);
-      HBRUSH border = CreateSolidBrush(RGB(58, 59, 65));
+      HBRUSH border = CreateSolidBrush(Pal().border);
       FrameRect(dis->hDC, &dis->rcItem, border); DeleteObject(border);
       RECT accent = dis->rcItem; accent.right = accent.left + 3;
-      HBRUSH acc = CreateSolidBrush(RGB(79, 140, 255)); FillRect(dis->hDC, &accent, acc); DeleteObject(acc);
+      HBRUSH acc = CreateSolidBrush(Accent()); FillRect(dis->hDC, &accent, acc); DeleteObject(acc);
       SetBkMode(dis->hDC, TRANSPARENT);
       SelectObject(dis->hDC, g_font);
       RECT tr = dis->rcItem; tr.left += 12; tr.top += 9; tr.right -= 26;
-      SetTextColor(dis->hDC, RGB(233, 233, 234));
+      SetTextColor(dis->hDC, Pal().text);
       DrawText(dis->hDC, pin.title.c_str(), -1, &tr, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
       RECT hr = dis->rcItem; hr.left += 12; hr.top += 32; hr.right -= 26;
-      SetTextColor(dis->hDC, RGB(156, 157, 164));
+      SetTextColor(dis->hDC, Pal().muted);
       std::wstring host = HostOf(pin.url);
       DrawText(dis->hDC, host.c_str(), -1, &hr, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
       return TRUE;
@@ -539,7 +775,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     else if (id == ID_HOME_GO) Navigate(GetText(g_homeSearch));
     else if (id == ID_NEW) NewTab();
     else if (id == ID_PINBTN || id == IDM_PIN) PinCurrent();
-    else if (id == ID_CLOSE) { int pos = CurrentTab(); if (g_tabList.size() > 1 && pos >= 0) { g_tabList.erase(g_tabList.begin() + pos); SendMessage(g_tabs, TCM_DELETEITEM, pos, 0); SendMessage(g_tabs, TCM_SETCURSEL, pos > 0 ? pos - 1 : 0, 0); ShowEntry(); } }
+    else if (id == ID_SETUP) ShowSetup(false);
+    else if (id == ID_CLOSE) CloseTabAt(CurrentTab());
     else if (id == ID_HOME) Navigate(L"about:home");
     else if (id == ID_RELOAD) { Entry* e = CurrentEntry(); if (e) Navigate(e->url); }
     else if (id == ID_BACK) { int pos = CurrentTab(); if (pos >= 0 && g_tabList[pos].idx > 0) { g_tabList[pos].idx--; ShowEntry(); } }
@@ -549,10 +786,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     else if (id == IDM_FOCUS_ADDR) { SetFocus(g_addr); SendMessage(g_addr, EM_SETSEL, 0, -1); }
     return 0;
   }
-  case WM_NOTIFY: {
-    if (((LPNMHDR)lp)->idFrom == ID_TABS && ((LPNMHDR)lp)->code == TCN_SELCHANGE) ShowEntry();
-    return 0;
-  }
+  case WM_TAB_ACTIVATE: g_activeTab = (int)wp; if (g_tabs) InvalidateRect(g_tabs, nullptr, TRUE); ShowEntry(); return 0;
+  case WM_TAB_CLOSE: CloseTabAt((int)wp); return 0;
   case WM_FETCH_DONE: {
     auto* result = (FetchResult*)lp;
     if (result->tabPos >= 0 && result->tabPos < (int)g_tabList.size()) {
@@ -562,25 +797,31 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     delete result; return 0;
   }
-  case WM_DESTROY: PostQuitMessage(0); return 0;
+  case WM_DESTROY: SaveSession(); PostQuitMessage(0); return 0;
   }
   return DefWindowProc(hwnd, msg, wp, lp);
 }
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int show) {
   g_inst = inst;
-  INITCOMMONCONTROLSEX icc{ sizeof(icc), ICC_TAB_CLASSES | ICC_BAR_CLASSES };
+  LoadSettings();
+  INITCOMMONCONTROLSEX icc{ sizeof(icc), ICC_BAR_CLASSES };
   InitCommonControlsEx(&icc);
   g_font = CreateFont(-13, 0, 0, 0, FW_NORMAL, 0, 0, 0, 0, 0, 0, 0, 0, L"Segoe UI");
   g_fontMono = CreateFont(-13, 0, 0, 0, FW_NORMAL, 0, 0, 0, 0, 0, 0, 0, 0, L"Consolas");
   g_fontTitle = CreateFont(-30, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, 0, 0, 0, 0, 0, L"Segoe UI");
-  g_bgBrush = CreateSolidBrush(RGB(20, 21, 23)); g_editBrush = CreateSolidBrush(RGB(23, 24, 26));
+  g_bgBrush = CreateSolidBrush(Pal().bg); g_editBrush = CreateSolidBrush(Pal().input);
   WNDCLASS wc{}; wc.lpfnWndProc = WndProc; wc.hInstance = inst; wc.lpszClassName = L"HeltavaMain";
   wc.hbrBackground = g_bgBrush; wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.hIcon = LoadIcon(inst, MAKEINTRESOURCE(1));
   RegisterClass(&wc);
+  WNDCLASS tc{}; tc.lpfnWndProc = TabStripProc; tc.hInstance = inst; tc.lpszClassName = L"HeltavaTabStrip"; tc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+  RegisterClass(&tc);
+  WNDCLASS sc{}; sc.lpfnWndProc = SetupProc; sc.hInstance = inst; sc.lpszClassName = L"HeltavaSetupWin"; sc.hbrBackground = g_bgBrush; sc.hCursor = LoadCursor(nullptr, IDC_ARROW); sc.hIcon = LoadIcon(inst, MAKEINTRESOURCE(1));
+  RegisterClass(&sc);
   HWND hwnd = CreateWindow(L"HeltavaMain", L"Heltava \u2014 Native Preview", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1080, 720, nullptr, nullptr, inst, nullptr);
   ACCEL accels[] = { { (BYTE)(FCONTROL | FVIRTKEY), 'T', IDM_NEW_TAB }, { (BYTE)(FCONTROL | FVIRTKEY), 'W', IDM_CLOSE_TAB }, { (BYTE)(FCONTROL | FVIRTKEY), 'L', IDM_FOCUS_ADDR }, { (BYTE)(FCONTROL | FVIRTKEY), 'D', IDM_PIN } };
   HACCEL accelTable = CreateAcceleratorTable(accels, 4);
   ShowWindow(hwnd, show); UpdateWindow(hwnd);
+  if (!g_set.setupDone) ShowSetup(true); // first launch: choose everything, then StartTabs runs
   MSG msg;
   while (GetMessage(&msg, nullptr, 0, 0)) {
     if (!TranslateAccelerator(hwnd, accelTable, &msg)) { TranslateMessage(&msg); DispatchMessage(&msg); }
