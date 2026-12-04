@@ -1,0 +1,17 @@
+{
+  "name": "heltava-browser",
+  "version": "1.5.4-alpha",
+  "private": true,
+  "type": "module",
+  "description": "Heltava Browser \u2014 sharp, flat, Gecko-based browser (0.1 Alpha prototype shell)",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/heltava.test.mjs tests/gecko.test.mjs tests/search-backend.test.mjs tests/sync.test.mjs tests/packaging.test.mjs tests/import.test.mjs tests/bootstrap.test.mjs tests/hardening.test.mjs tests/proxy.test.mjs",
+    "gecko:validate": "node --test tests/gecko.test.mjs",
+    "gecko:dry-run": "./engine/build.sh --dry-run",
+    "search:server": "node search/backend/server.mjs",
+    "search:crawl": "node search/backend/crawler.mjs",
+    "accounts:server": "node accounts/server/server.mjs",
+    "release:manifest": "node packaging/release.mjs manifest"
+  }
+}

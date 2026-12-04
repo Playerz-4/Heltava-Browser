@@ -1,0 +1,19 @@
+{
+  "name": "Heltava Engine",
+  "description": "Search Heltava Engine — traditional results, no AI-generated answers",
+  "manifest_version": 2,
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "heltava@search.heltava.example" } },
+  "hidden": true,
+  "icons": { "16": "favicon.ico" },
+  "web_accessible_resources": ["favicon.ico"],
+  "chrome_settings_overrides": {
+    "search_provider": {
+      "keyword": ["@heltava"],
+      "name": "Heltava Engine",
+      "search_url": "https://search.heltava.example/",
+      "search_form": "https://search.heltava.example/",
+      "search_url_get_params": "q={searchTerms}"
+    }
+  }
+}

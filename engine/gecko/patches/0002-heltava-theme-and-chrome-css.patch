@@ -1,0 +1,47 @@
+diff --git a/browser/base/content/browser.xhtml b/browser/base/content/browser.xhtml
+index 30633703..896dfe84 100644
+--- a/browser/base/content/browser.xhtml
++++ b/browser/base/content/browser.xhtml
+@@ -60,6 +60,9 @@
+   <link rel="stylesheet" href="chrome://browser/skin/places/tree-icons.css" />
+   <link rel="stylesheet" href="chrome://browser/skin/places/editBookmark.css" />
+ 
++  <!-- Heltava sharp/flat chrome overrides (browser/components/heltava) -->
++  <link rel="stylesheet" href="chrome://browser/content/heltava/heltavaChrome.css" />
++
+   <link rel="localization" href="branding/brand.ftl"/>
+   <link rel="localization" href="browser/allTabsMenu.ftl"/>
+   <link rel="localization" href="browser/appmenu.ftl"/>
+diff --git a/browser/themes/BuiltInThemeConfig.sys.mjs b/browser/themes/BuiltInThemeConfig.sys.mjs
+index 7cfea4b7..792530a9 100644
+--- a/browser/themes/BuiltInThemeConfig.sys.mjs
++++ b/browser/themes/BuiltInThemeConfig.sys.mjs
+@@ -26,6 +26,13 @@ export const BuiltInThemeConfig = new Map([
+       path: "resource://builtin-themes/light/",
+     },
+   ],
++  [
++    "heltava@themes.heltava",
++    {
++      version: "1.0",
++      path: "resource://builtin-themes/heltava/",
++    },
++  ],
+   [
+     "firefox-compact-dark@mozilla.org",
+     {
+diff --git a/browser/themes/addons/jar.mn b/browser/themes/addons/jar.mn
+index 69bb3000..b12fff87 100644
+--- a/browser/themes/addons/jar.mn
++++ b/browser/themes/addons/jar.mn
+@@ -8,6 +8,10 @@ browser.jar:
+   content/builtin-themes/alpenglow                 (alpenglow/*.svg)
+   content/builtin-themes/alpenglow/manifest.json   (alpenglow/manifest.json)
+ 
++  content/builtin-themes/heltava                   (heltava/*.svg)
++  content/builtin-themes/heltava                   (heltava/*.css)
++  content/builtin-themes/heltava/manifest.json     (heltava/manifest.json)
++
+   content/builtin-themes/dark                      (dark/*.svg)
+   content/builtin-themes/dark                      (dark/*.css)
+   content/builtin-themes/dark/manifest.json        (dark/manifest.json)

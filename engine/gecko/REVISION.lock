@@ -1,0 +1,7 @@
+7fb6801d6ff13f715506f80afcc5edb8bd2733b7
+# mozilla/gecko-dev branch esr128 HEAD, fetched 2026-12-01 as a SPARSE checkout
+# (browser/branding, browser/components, browser/app, toolkit/components/search)
+# solely to validate the overlay + patches against the real tree.
+# Overlay applied: 45 files OK; patches/0001 applied OK; prefs block idempotent.
+# This is NOT a full source fetch and NOTHING has been compiled. A release build
+# still requires the full tree + Mozilla toolchain (engine/README.md).

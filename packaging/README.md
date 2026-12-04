@@ -1,0 +1,1 @@
+# packaging/ — release manifests (release.mjs), Windows installer skeleton (windows/heltava.nsi). See docs/PACKAGING.md. No installer can be produced until a Gecko build exists; the NSIS script errors out without DIST_DIR on purpose.

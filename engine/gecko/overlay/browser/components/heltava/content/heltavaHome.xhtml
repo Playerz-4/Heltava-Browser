@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Heltava start page (about:heltava-home, privileged about process — see patch 0001).
+     Search submits through SearchService so the *user's default engine* is honoured
+     (Heltava Engine by default via heltava.js prefs). No sponsored/AI content. -->
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <title>Heltava</title>
+    <link rel="stylesheet" href="chrome://browser/content/heltava/heltavaPages.css"/>
+    <script><![CDATA[
+      window.addEventListener("DOMContentLoaded", () => {
+        let Services;
+        try { Services = ChromeUtils.importESModule("resource://gre/modules/Services.sys.mjs").Services; }
+        catch (e) { document.getElementById("err").hidden = false; return; }
+        const engineName = document.getElementById("engine-name");
+        Services.search.init().then(() => {
+          engineName.textContent = Services.search.defaultEngine?.name || "default search engine";
+        });
+        document.getElementById("search").addEventListener("submit", ev => {
+          ev.preventDefault();
+          const q = document.getElementById("q").value.trim();
+          if (!q) return;
+          const engine = Services.search.defaultEngine;
+          const submission = engine.getSubmission(q, null, "homepage");
+          window.location.href = submission.uri.spec;
+        });
+        document.getElementById("setup-state").textContent =
+          Services.prefs.getBoolPref("heltava.setup.completed", false)
+            ? "Setup completed. Re-run it from Heltava Settings."
+            : "First run: Heltava Setup will guide configuration (wizard port in progress).";
+      });
+    ]]></script>
+  </head>
+  <body>
+    <span class="logo">H</span>
+    <h1>Heltava</h1><p>Your browser. Your experience.</p>
+    <form id="search"><input id="q" type="text" size="42" placeholder="Search the web" aria-label="Search"/>
+      <button type="submit">Search</button></form>
+    <p>Searching with: <strong id="engine-name">…</strong> · Traditional results. No AI answers.</p>
+    <p id="setup-state"></p>
+    <p id="err" hidden="hidden">SearchService is unavailable in this context — this page must load in the privileged about process (check patch 0001 flags).</p>
+  </body>
+</html>

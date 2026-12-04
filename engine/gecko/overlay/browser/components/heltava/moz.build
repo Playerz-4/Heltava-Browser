@@ -1,0 +1,7 @@
+# Heltava browser components (skeleton — verified against mozilla-esr128 on first fetch).
+EXTRA_JS_MODULES.heltava += [
+    "modules/HeltavaPrefs.sys.mjs",
+    "modules/HeltavaSetup.sys.mjs",
+    "modules/HeltavaExt.sys.mjs",
+]
+JAR_MANIFESTS += ["jar.mn"]

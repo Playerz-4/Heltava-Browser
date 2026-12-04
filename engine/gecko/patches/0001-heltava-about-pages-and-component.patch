@@ -1,0 +1,52 @@
+diff --git a/browser/components/about/AboutRedirector.cpp b/browser/components/about/AboutRedirector.cpp
+index 81336795..65bdb175 100644
+--- a/browser/components/about/AboutRedirector.cpp
++++ b/browser/components/about/AboutRedirector.cpp
+@@ -141,6 +141,20 @@ static const RedirEntry kRedirMap[] = {
+          nsIAboutModule::URI_MUST_LOAD_IN_CHILD | nsIAboutModule::ALLOW_SCRIPT |
+          nsIAboutModule::URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS |
+          nsIAboutModule::HIDE_FROM_ABOUTABOUT},
++    {"heltava-home", "chrome://browser/content/heltava/heltavaHome.xhtml",
++     nsIAboutModule::URI_MUST_LOAD_IN_CHILD |
++         nsIAboutModule::URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS |
++         nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
++         nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::HIDE_FROM_ABOUTABOUT},
++    {"heltava-settings", "chrome://browser/content/heltava/heltavaSettings.xhtml",
++     nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI |
++         nsIAboutModule::HIDE_FROM_ABOUTABOUT},
++    {"heltava-setup", "chrome://browser/content/heltava/heltavaSetup.xhtml",
++     nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI |
++         nsIAboutModule::HIDE_FROM_ABOUTABOUT},
++    {"heltava-extensions", "chrome://browser/content/heltava/heltavaExtensions.xhtml",
++     nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI |
++         nsIAboutModule::HIDE_FROM_ABOUTABOUT},
+     {"settings", "chrome://browser/content/preferences/preferences.xhtml",
+      nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI |
+          nsIAboutModule::HIDE_FROM_ABOUTABOUT},
+diff --git a/browser/components/about/components.conf b/browser/components/about/components.conf
+index 2d080845..08d33cb2 100644
+--- a/browser/components/about/components.conf
++++ b/browser/components/about/components.conf
+@@ -10,6 +10,10 @@ pages = [
+     'certerror',
+     'downloads',
+     'framecrashed',
++    'heltava-home',
++    'heltava-settings',
++    'heltava-setup',
++    'heltava-extensions',
+     'home',
+     'logins',
+     'loginsimportreport',
+diff --git a/browser/components/moz.build b/browser/components/moz.build
+index 6cbb7ce0..23c05269 100644
+--- a/browser/components/moz.build
++++ b/browser/components/moz.build
+@@ -42,6 +42,7 @@ DIRS += [
+     "extensions",
+     "firefoxview",
+     "genai",
++    "heltava",
+     "ion",
+     "messagepreview",
+     "migration",

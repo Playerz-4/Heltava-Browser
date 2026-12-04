@@ -1,0 +1,87 @@
+HELTAVA NATIVE PREVIEW - "WINDOWS CANNOT ACCESS THIS FILE": WHAT IT MEANS
+=========================================================================
+That dialog is shown BEFORE the app starts: a Windows security layer
+refused the launch (permissions / blocked download / Defender /
+Smart App Control / school-work policy). The app itself never ran.
+Microsoft lists exactly these causes for this message; Smart App
+Control blocks unknown apps that lack a Microsoft-trusted signature,
+with no per-app exception (see docs/SIGNING.md).
+
+THE ZIP CONTAINS ONE APP: heltava.exe, plus WebView2Loader.dll - that
+DLL is MICROSOFT'S OWN signed file (part of the Edge WebView2 runtime
+kit); Heltava loads it to display real websites. Keep it next to
+heltava.exe. (The bare heltava.exe download also runs without it, but
+falls back to text-only pages.) heltava.exe itself is signed by GitHub
+Actions with Heltava's self-signed certificate. Nobody signs or installs
+anything locally - the signature is inside heltava.exe (right-click it >
+Properties > Digital Signatures).
+
+DO THIS IN ORDER:
+1. Delete ALL old Heltava copies. Download the LATEST heltava-win64.zip
+   from https://github.com/Playerz-4/heltava-browser/releases
+2. Right-click the ZIP > Properties > Unblock > Apply. THEN Extract All.
+3. Double-click heltava.exe.
+   - IT OPENS -> done.
+   - STILL BLOCKED -> a Windows policy layer is refusing it regardless
+     of the self-signed signature (most likely Smart App Control, which
+     only trusts Microsoft-listed certificates):
+     * Windows Security > Protection history: if heltava appears,
+       Actions > Allow on device, then run again.
+     * Windows Security > App & browser control > Smart App Control:
+       if ON and you still cannot run it, that is the blocker. Personal
+       PC: a parent/guardian may switch it Off there (Windows may
+       require a reset to re-enable). School/work PC: it is policy -
+       use a personal PC or ask IT.
+     * Note any detection name in Protection history and report it to
+       the developer (exact name = exact fix).
+5. Verify your download is intact: heltava.exe size + SHA-256 are on the
+   release page (heltava.exe.sha256). A 0 KB or vanished file means the
+   download/antivirus removed it - re-download after step 4's Allow.
+
+--- CHROME SAYS "VIRUS DETECTED" WHILE DOWNLOADING ---
+Chrome does not scan files itself on Windows: it hands the finished
+download to your PC's antivirus (Microsoft Defender), and reports
+Defender's verdict as "Failed - Virus detected". So this is the same
+Defender block below, just earlier - at download time. Two checks:
+* Try the same download in Firefox (already installed on many PCs):
+  if Firefox downloads it fine, the block is Chrome+Defender together;
+  if Defender still pops up, it is Defender itself (see next section).
+* The detection NAME in Windows Security > Protection history decides
+  the fix. Send that name/screenshot to the developer.
+Do NOT turn off Defender or Chrome's protection to force it through.
+
+--- "OPERATION DID NOT COMPLETE ... FILE CONTAINS A VIRUS OR POTENTIALLY
+UNWANTED SOFTWARE" ---
+That dialog is MICROSOFT DEFENDER ANTIVIRUS itself (not SmartScreen and
+not Smart App Control). Unblocking the file removed the download mark,
+so Defender then scanned the app itself and classed this brand-new,
+self-signed program as unwanted. Heltava contains no virus - the full
+source is public and GitHub builds it - but Defender cannot know that
+yet: new apps with no reputation are exactly what its protection flags.
+What to do depends on the detection NAME, which decides everything:
+1. Open Windows Security > Protection history. Find the heltava entry
+   and read its name:
+   - Starts with "PUA:" or "PUAS:" -> reputation/policy block. School
+     and work PCs often force this on for ALL unknown apps. Only the
+     school/work IT admin can allow it; on a personal PC: Actions >
+     Allow on device in Protection history.
+   - Ends with "!ml" (a machine-learning name) -> likely false
+     positive. It can be reported at
+     https://www.microsoft.com/en-us/wdsi/filesubmission
+     (choose "Software developer" > incorrect detection). Microsoft
+     usually answers within a few days; a cleared verdict also helps
+     future builds.
+   - Any other name: tell the developer the EXACT name (a screenshot
+     of the Protection history entry is perfect).
+2. Do NOT switch Defender off to run Heltava - "Allow on device" for
+   this one file (personal PCs only) is the safe route.
+3. If heltava runs on a different, personal PC, this PC's Defender/PUA
+   policy is the blocker, not the file.
+
+Event-log decoder (Event Viewer, for the exact blocker):
+- Microsoft > Windows > CodeIntegrity > Operational, ID 3077/3089:
+  Smart App Control / app-control policy blocked it.
+- Microsoft > Windows > Windows Defender > Operational, ID 1116/1117:
+  Defender detection (name shown); ID 1121: Defender ASR rule block.
+- Microsoft > Windows > AppLocker > EXE and DLL, ID 8003/8004:
+  managed-device (school/work) policy blocked it.

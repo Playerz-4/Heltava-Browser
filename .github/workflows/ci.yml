@@ -1,0 +1,24 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    strategy: { matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: node --test tests/heltava.test.mjs tests/gecko.test.mjs
+      - name: Syntax-check all modules
+        run: node -e "import('node:fs').then(async fs=>{const {execSync}=await import('node:child_process');for(const f of fs.readdirSync('.', {recursive:true}).filter(f=>String(f).endsWith('.js')||String(f).endsWith('.mjs'))) execSync('node --check '+f,{stdio:'inherit'})})"
+  prototype-package:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package prototype shell (NOT a Gecko build)
+        run: zip -r heltava-0.1.0-alpha-prototype.zip index.html core interface accounts search extensions downloads updater resources README.md LICENSE docs
+      - uses: actions/upload-artifact@v4
+        with: { name: heltava-prototype, path: heltava-0.1.0-alpha-prototype.zip }
+# Gecko compilation runs only via the manual gecko.yml workflow on a self-hosted
+# runner with the full Mozilla toolchain. Standard CI validates the overlay/skeleton.

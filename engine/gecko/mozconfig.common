@@ -1,0 +1,16 @@
+# Heltava common mozconfig — sourced by platform mozconfigs.
+ac_add_options --enable-application=browser
+ac_add_options --with-branding=browser/branding/heltava
+ac_add_options --with-app-name=heltava
+ac_add_options --with-app-basename=Heltava
+ac_add_options --enable-release
+ac_add_options --disable-tests
+ac_add_options --disable-crashreporter
+# Heltava runs its own update infrastructure (signed MAR endpoint, see updater/):
+ac_add_options --disable-updater
+# No Mozilla telemetry / data reporting in Heltava builds:
+ac_add_options --disable-telemetry
+mk_add_options MOZ_TELEMETRY_REPORTING=0
+export MOZ_REQUIRE_SIGNING=0
+# Addons: .helx runtime will layer on WebExtensions; keep AMO signing off for our own builds.
+mk_add_options MOZ_APP_VERSION=1.5.4

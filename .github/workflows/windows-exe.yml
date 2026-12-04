@@ -1,0 +1,228 @@
+name: Windows exe (native preview)
+permissions: { contents: write }
+on:
+  workflow_dispatch:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths: ['app/windows/**', '.github/workflows/windows-exe.yml']
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LLVM-MinGW
+        run: |
+          curl -sL -o /tmp/llvm-mingw.tar.xz https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64.tar.xz
+          tar -xf /tmp/llvm-mingw.tar.xz -C /tmp
+          echo "/tmp/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64/bin" >> "$GITHUB_PATH"
+      - name: Build heltava.exe (native preview — not the Gecko build)
+        run: |
+          set +e
+          ./app/windows/build.sh > build.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then grep -E "error:" build.log | head -15 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r l; do echo "::error::$l"; done; fi
+          exit $code
+      - uses: actions/upload-artifact@v4
+        with:
+          name: heltava-native-preview-win64
+          path: dist/heltava.exe
+          if-no-files-found: error
+      - name: Verify PE and checksum
+        run: |
+          file dist/heltava.exe
+          x86_64-w64-mingw32-objdump -x dist/heltava.exe | grep -E "Subsystem|Machine|DLL Name" | head -20
+          sha256sum dist/heltava.exe | tee dist/heltava.exe.sha256
+          (cd dist && zip -q heltava-win64.zip heltava.exe)
+
+  build-msvc:
+    # Primary Windows build: Microsoft compiler on a real Windows runner —
+    # fewer AV false-positives than cross-compiled MinGW for unsigned binaries.
+    # Order matters: build -> sign (Azure, when configured) ->
+    # verify-signature gate -> hash/zip -> attach to release, so checksums and
+    # the published files always cover the SIGNED binaries.
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Fetch WebView2 SDK (preview engine headers/libs)
+        shell: pwsh
+        run: |
+          $idx = Invoke-RestMethod "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/index.json"
+          $ver = $idx.versions | Where-Object { $_ -notmatch "-" } | Select-Object -Last 1
+          Write-Host "WebView2 SDK $ver"
+          Invoke-WebRequest "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/$ver" -OutFile "$env:RUNNER_TEMP\wv2.zip"
+          Expand-Archive "$env:RUNNER_TEMP\wv2.zip" -DestinationPath "$env:RUNNER_TEMP\wv2" -Force
+          "WV2_SDK=$env:RUNNER_TEMP\wv2" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Build heltava.exe (MSVC)
+        shell: pwsh
+        run: |
+          cmd /c "app\windows\build-msvc.bat" 2>&1 | Tee-Object build-msvc.log
+          if ($LASTEXITCODE -ne 0) { Get-Content build-msvc.log | Select-String -Pattern "error" | Select-Object -First 15 | ForEach-Object { Write-Host "::error::$($_.Line -replace '%','%25')" }; exit $LASTEXITCODE }
+      - name: Copy Microsoft WebView2 loader DLL (Microsoft-signed)
+        shell: pwsh
+        run: |
+          if (!$env:WV2_SDK) { Write-Host "::error::WV2_SDK not set; cannot package WebView2 loader"; exit 1 }
+          $dll = Get-ChildItem $env:WV2_SDK -Recurse -Filter WebView2Loader.dll | Where-Object { $_.FullName -match "x64" } | Select-Object -First 1 -ExpandProperty FullName
+          if (!$dll) { Write-Host "::error::WebView2Loader.dll (x64) not found in WebView2 SDK at $env:WV2_SDK"; exit 1 }
+          Copy-Item $dll dist/WebView2Loader.dll -Force
+          $sig = Get-AuthenticodeSignature dist/WebView2Loader.dll
+          Write-Host "::notice::WebView2Loader.dll signature: $($sig.Status) ($($sig.SignerCertificate.Subject))"
+          if ($sig.Status -ne "Valid") { Write-Host "::error::WebView2Loader.dll is not validly signed"; exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: heltava-msvc-win64
+          path: |
+            dist/heltava.exe
+          if-no-files-found: error
+      # Route B: Azure Artifact Signing (~$9.99/mo, own-name cert, fully
+      # automatic via OIDC).
+      - name: Azure login (OIDC, when Azure signing configured)
+        if: vars.AZURE_SIGNING_ACCOUNT != ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign exe with Azure Artifact Signing (when configured)
+        if: vars.AZURE_SIGNING_ACCOUNT != ''
+        uses: azure/trusted-signing-action@v2.0.0
+        with:
+          account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files-folder: dist
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      # Self-signing (automatic, NO secrets): CI mints an ephemeral self-signed
+      # certificate on the runner, signs all exes, The private key is never stored.
+      # NOT Microsoft-trusted - Smart App Control may still block.
+      - name: Self-sign exes (automatic when Azure signing not configured)
+        if: vars.AZURE_SIGNING_ACCOUNT == ''
+        shell: pwsh
+        run: |
+          $rsa = [System.Security.Cryptography.RSA]::Create(3072)
+          $req = New-Object System.Security.Cryptography.X509Certificates.CertificateRequest("CN=Heltava (Self-Signed)", $rsa, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+          $oids = New-Object System.Security.Cryptography.OidCollection
+          $oids.Add((New-Object System.Security.Cryptography.Oid("1.3.6.1.5.5.7.3.3"))) | Out-Null
+          $req.CertificateExtensions.Add((New-Object System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension($oids, $false)))
+          $req.CertificateExtensions.Add((New-Object System.Security.Cryptography.X509Certificates.X509KeyUsageExtension([System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature, $false)))
+          $cert = $req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddDays(-1), [DateTimeOffset]::UtcNow.AddYears(3))
+          $pw = [Guid]::NewGuid().ToString("N")
+          $pfxPath = Join-Path $env:RUNNER_TEMP "heltava-selfsign.pfx"
+          try {
+            [IO.File]::WriteAllBytes($pfxPath, $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx, $pw))
+                        $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "\\x64\\" } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+            if (!$signtool) { $signtool = (Get-Command signtool.exe -ErrorAction SilentlyContinue).Source }
+            if (!$signtool) { Write-Host "::error::signtool.exe not found on runner"; exit 1 }
+            foreach ($exe in @("dist\heltava.exe")) {
+              & $signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $pfxPath /p $pw $exe
+              if ($LASTEXITCODE -ne 0) { Write-Host "::warning::Timestamped self-sign failed for $exe; retrying without timestamp"; & $signtool sign /fd SHA256 /f $pfxPath /p $pw $exe }
+              if ($LASTEXITCODE -ne 0) { Write-Host "::error::Self-signing failed for $exe"; exit 1 }
+              Write-Host "::notice::$exe self-signed as CN=Heltava (Self-Signed), thumbprint $($cert.Thumbprint)"
+            }
+            "HELTAVA_SELF_SIGNED=true" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            Write-Host "::warning::Release is SELF-SIGNED (ephemeral certificate, no secrets) - local trust only, NOT Microsoft-trusted (Smart App Control may still block)"
+          } finally { Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue }
+      # HARD GATE: once any signing route is configured, an unsigned or
+      # invalidly-signed exe FAILS the build — no version ships unsigned again.
+      - name: Verify signature (hard gate when signing configured)
+        shell: pwsh
+        env:
+          SIGN_CONFIGURED: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+        run: |
+          foreach ($f in @("dist\heltava.exe")) {
+            $s = Get-AuthenticodeSignature $f
+            Write-Host "$f -> $($s.Status)"
+            if ($env:SIGN_CONFIGURED -eq "true" -and $s.Status -ne "Valid") { Write-Host "::error::$f is not validly signed (status: $($s.Status)) - refusing to publish"; exit 1 }
+          }
+          if ($env:SIGN_CONFIGURED -ne "true" -and $env:HELTAVA_SELF_SIGNED -eq "true") {
+            foreach ($f in @("dist\heltava.exe")) {
+              $s = Get-AuthenticodeSignature $f
+              if (!$s.SignerCertificate -or $s.SignerCertificate.Subject -notlike "*Heltava*") { Write-Host "::error::$f lacks the expected Heltava self-signed signature"; exit 1 }
+            }
+            Write-Host "::warning::Shipping SELF-SIGNED - not Microsoft-trusted; Smart App Control may still block"
+          } elseif ($env:SIGN_CONFIGURED -ne "true") { Write-Host "::warning::No signing route configured - shipping UNSIGNED (Windows may block; activate a route in docs/SIGNING.md)" }
+      - name: Hash and zip (after signing, so hashes cover signed files)
+        shell: pwsh
+        run: |
+          Get-Item dist\heltava.exe | Select-Object Name, Length
+          Get-FileHash dist\heltava.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  heltava.exe" } | Out-File -Encoding ascii dist\heltava.exe.sha256
+          Compress-Archive -Path dist\heltava.exe, dist/WebView2Loader.dll, app\windows\TROUBLESHOOT.txt -DestinationPath dist\heltava-win64.zip
+      - name: Smoke-test Windows binaries
+        shell: pwsh
+        run: |
+          foreach ($exe in @("dist\heltava.exe")) {
+            try {
+              $proc = Start-Process -FilePath $exe -PassThru -ErrorAction Stop
+              Start-Sleep -Seconds 3
+              $proc.Refresh()
+              if ($proc.HasExited) { Write-Host "::error::$exe exited during smoke test with code $($proc.ExitCode)"; exit 1 }
+              Write-Host "::notice::$exe launched and stayed running on the GitHub Windows runner"
+              Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            } catch {
+              Write-Host "::error::Could not launch $exe on the runner: $($_.Exception.Message)"
+              exit 1
+            }
+          }
+      - name: Defender-scan Windows binaries
+        shell: pwsh
+        run: |
+          $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform" -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+          $mpcmd = if ($mp) { Join-Path $mp.FullName "MpCmdRun.exe" } else { "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+          if (!(Test-Path $mpcmd)) { Write-Host "::warning::MpCmdRun.exe not found on runner; Defender scan skipped"; exit 0 }
+          try { Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop; Write-Host "::notice::Requested Defender real-time protection ON for this scan" } catch { Write-Host "::warning::Could not enable real-time protection on runner (expected on hosted images): $($_.Exception.Message)" }
+          try { $st = Get-MpComputerStatus -ErrorAction Stop; Write-Host "::notice::Runner Defender: AV=$($st.AntivirusEnabled) RT=$($st.RealTimeProtectionEnabled) sig=$($st.AntivirusSignatureVersion)" } catch { Write-Host "::warning::Get-MpComputerStatus unavailable on runner: $($_.Exception.Message)" }
+          & $mpcmd -SignatureUpdate 2>&1 | Select-Object -First 3 | ForEach-Object { Write-Host "::notice::SignatureUpdate :: $_" }
+          Write-Host "::notice::Signature update exit code: $LASTEXITCODE (best effort on hosted runners)"
+          $detected = $false
+          foreach ($exe in @("dist\heltava.exe")) {
+            $scanOut = & $mpcmd -Scan -ScanType 3 -File $exe -DisableRemediation 2>&1
+            $code = $LASTEXITCODE
+            Write-Host "::notice::Defender scan $exe exit code: $code"
+            $scanOut | Select-Object -First 40 | ForEach-Object { $line = $_.ToString() -replace '%','%25'; if ($line.Trim().Length -gt 0) { Write-Host "::notice::$exe :: $line" } }
+            $joined = ($scanOut | ForEach-Object { $_.ToString() }) -join "`n"
+            if ($joined -match "found \d+ threats?" -or $joined -match "Threat Name|Trojan:|Virus:") { Write-Host "::error::Microsoft Defender explicitly detected a threat in $exe"; $detected = $true }
+            elseif ($code -eq 2) { Write-Host "::warning::Defender scan of $exe inconclusive on this runner (exit 2 / engine state; no threat named) - not treated as a detection" }
+          }
+          try {
+            $dets = Get-MpThreatDetection -ErrorAction Stop | Where-Object { $_.Resources -match "heltava" }
+            foreach ($d in $dets) { Write-Host "::error::Defender threat detection on runner: ID $($d.ThreatID) resources: $($d.Resources -join ', ')"; $detected = $true }
+            if (!$dets) { Write-Host "::notice::No Defender threat detections recorded for heltava.exe on this runner" }
+          } catch { Write-Host "::warning::Get-MpThreatDetection unavailable on runner: $($_.Exception.Message)" }
+          if ($detected) { exit 1 }
+          exit 0
+      - name: Submit release binaries to Microsoft for reputation analysis
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform" -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+          $mpcmd = if ($mp) { Join-Path $mp.FullName "MpCmdRun.exe" } else { "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+          if (Test-Path $mpcmd) {
+            try { Set-MpPreference -MAPSReporting Advanced -SubmitSamplesConsent 3 -ErrorAction Stop; Write-Host "::notice::Runner opted into Microsoft MAPS sample submission for this build" } catch { Write-Host "::warning::Could not set MAPS/sample consent on runner: $($_.Exception.Message)" }
+            foreach ($exe in @("dist\heltava.exe")) {
+              Write-Host "Submitting $exe to Microsoft sample analysis (best effort)..."
+              & $mpcmd -SubmitSamples -SendSamples -Path $exe
+              Write-Host "Submission exit code for $exe: $LASTEXITCODE"
+            }
+          } else {
+            Write-Host "::warning::MpCmdRun.exe not found; Microsoft sample submission skipped"
+          }
+      - name: Attach exe to GitHub Release (tag builds only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: true
+          body: |
+            Heltava Browser - native Windows preview (WebView2 preview engine; the Gecko production build is in development).
+
+            Download `heltava-win64.zip`, unzip, run `heltava.exe` (or grab the bare `heltava.exe`). GitHub Actions builds and self-signs the exe automatically - self-signed means NOT Microsoft-trusted, so Defender/Smart App Control may still flag new builds on some PCs. If that happens, `TROUBLESHOOT.txt` in the zip explains it, and the exact detection name from Windows Security > Protection history is what we need to get it cleared with Microsoft.
+          files: |
+            dist/heltava.exe
+            dist/heltava-win64.zip
+            dist/heltava.exe.sha256

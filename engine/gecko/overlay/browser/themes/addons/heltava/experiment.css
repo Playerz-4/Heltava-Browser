@@ -1,0 +1,9 @@
+/* Heltava sharp/flat experiment stylesheet: square the chrome. (Radius vars are
+   honoured by Gecko chrome CSS; keep <=2px per Heltava design language.) */
+:root {
+  --tab-border-radius: 2px !important;
+  --toolbarbutton-border-radius: 2px !important;
+  --urlbar-border-radius: 2px !important;
+  --panel-border-radius: 2px !important;
+  --button-border-radius: 2px !important;
+}

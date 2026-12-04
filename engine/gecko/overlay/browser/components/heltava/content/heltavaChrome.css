@@ -1,0 +1,13 @@
+/* Heltava sharp/flat chrome theme — applied on top of Gecko's browser CSS.
+   Design tokens mirror interface/css/heltava.css (<=2px radius, 1px borders, flat). */
+:root {
+  --heltava-accent: #4f8cff;
+  --toolbar-bgcolor: #1d1e21 !important;
+  --toolbar-field-background-color: #17181a !important;
+  --tab-border-radius: 2px !important;
+  --toolbarbutton-border-radius: 2px !important;
+  --urlbar-border-radius: 2px !important;
+  --panel-border-radius: 2px !important;
+}
+#navigator-toolbox { border-bottom: 1px solid #3a3b41 !important; }
+tab { border-radius: 2px 2px 0 0 !important; }

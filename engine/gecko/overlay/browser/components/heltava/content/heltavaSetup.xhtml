@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Heltava Setup (about:heltava-setup) — in-tree first-run wizard (Phase 4 port of
+     interface/js/setup.js). Opened by BrowserGlue on first window load when
+     heltava.setup.completed is false (patch 0003). Writes REAL Gecko prefs.
+     Steps: Welcome, Appearance, Search, Account, Import, Toolbar, Privacy, Finish. -->
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <title>Heltava Setup</title>
+    <link rel="stylesheet" href="chrome://browser/content/heltava/heltavaPages.css"/>
+    <script><![CDATA[
+      let Services, step = 0;
+      const STEPS = ["welcome","appearance","search","account","import","toolbar","privacy","finish"];
+      const $ = id => document.getElementById(id);
+      function show() {
+        document.querySelectorAll(".step").forEach((s, i) => { s.hidden = i !== step; });
+        $("prog").textContent = `Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`;
+        $("back").disabled = step === 0;
+        $("next").textContent = step === STEPS.length - 1 ? "Launch Heltava" : "Continue";
+        if (STEPS[step] === "finish") {
+          $("summary").textContent =
+            `Theme: ${Services.prefs.getStringPref("heltava.ui.theme", "dark")} · ` +
+            `Accent: ${Services.prefs.getStringPref("heltava.ui.accent", "#4f8cff")} · ` +
+            `Search: ${Services.search.defaultEngine?.name || "(default)"} · ` +
+            `Tracking protection: ${Services.prefs.getBoolPref("privacy.trackingprotection.enabled", true) ? "on" : "off"}`;
+        }
+      }
+      window.addEventListener("DOMContentLoaded", async () => {
+        try { Services = ChromeUtils.importESModule("resource://gre/modules/Services.sys.mjs").Services; }
+        catch (e) { document.body.textContent = "Heltava Setup requires secure chrome privileges (check patch 0001 flags)."; return; }
+        await Services.search.init();
+        // Appearance bindings
+        const themeSel = $("theme");
+        themeSel.value = Services.prefs.getStringPref("heltava.ui.theme", "dark");
+        themeSel.addEventListener("change", () => Services.prefs.setStringPref("heltava.ui.theme", themeSel.value));
+        const accent = $("accent");
+        accent.value = Services.prefs.getStringPref("heltava.ui.accent", "#4f8cff");
+        accent.addEventListener("change", () => Services.prefs.setStringPref("heltava.ui.accent", accent.value));
+        // Search bindings: list installed engines, Heltava Engine is the shipped default
+        const list = $("engines");
+        for (const engine of Services.search.getEngines()) {
+          const label = document.createElement("label");
+          const radio = document.createElement("input");
+          radio.type = "radio"; radio.name = "engine"; radio.checked = engine.name === Services.search.defaultEngine?.name;
+          radio.addEventListener("change", () => {
+            try { Services.search.setDefault(engine); }
+            catch (e) { $("search-note").textContent = "Could not change engine here (" + e.message + ") — use about:heltava-settings / Search settings."; }
+          });
+          label.append(radio, " " + engine.name); list.append(label, document.createElement("br"));
+        }
+        // Privacy bindings
+        for (const el of document.querySelectorAll("[data-bool-pref]")) {
+          el.checked = Services.prefs.getBoolPref(el.dataset.boolPref, false);
+          el.addEventListener("change", () => Services.prefs.setBoolPref(el.dataset.boolPref, el.checked));
+        }
+        $("back").addEventListener("click", () => { step = Math.max(0, step - 1); show(); });
+        $("skip").addEventListener("click", () => { step = Math.min(STEPS.length - 1, step + 1); show(); });
+        $("next").addEventListener("click", () => {
+          if (step === STEPS.length - 1) {
+            Services.prefs.setBoolPref("heltava.setup.completed", true);
+            window.location.href = "about:heltava-home";
+          } else { step++; show(); }
+        });
+        show();
+      });
+    ]]></script>
+  </head>
+  <body>
+    <span class="logo">H</span> <strong>Heltava Setup</strong>
+    <p id="prog"></p>
+    <section class="step"><h1>Welcome to Heltava</h1><p>Your browser. Your experience.</p><p>Let's get Heltava ready for you. This will only take a few moments.</p></section>
+    <section class="step" hidden="hidden"><h1>Appearance</h1>
+      <p><label>Theme <select id="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">Follow System</option></select></label></p>
+      <p><label>Accent colour <input id="accent" type="text" size="10"/></label></p></section>
+    <section class="step" hidden="hidden"><h1>Choose your search experience</h1>
+      <p>Heltava Engine focuses on traditional search results — no AI-generated answers, no summaries, no chatbot. (Its backend endpoint is configured when the search service launches; the shipped placeholder is never queried silently.)</p>
+      <div id="engines"></div><p id="search-note"></p></section>
+    <section class="step" hidden="hidden"><h1>Your Heltava Account</h1>
+      <p>Sign-in unlocks sync, cloud bookmarks/settings and the extension wishlist once the Heltava account server exists. Browsing never requires an account.</p>
+      <p><button disabled="disabled">Sign in / Create account — account server not yet available</button></p></section>
+    <section class="step" hidden="hidden"><h1>Bring your browsing data</h1>
+      <p>Import (bookmarks/history/passwords/settings) runs through Firefox's migration wizard in this build. Nothing is imported without your explicit permission, per item.</p>
+      <p><button disabled="disabled">Choose data to import — migration hook-up pending first build</button></p></section>
+    <section class="step" hidden="hidden"><h1>Customize your toolbar</h1>
+      <p>Toolbar layout is managed in the main window (right-click toolbar → Customize Toolbar). Your layout is saved by Gecko automatically.</p></section>
+    <section class="step" hidden="hidden"><h1>Your privacy matters</h1>
+      <p><label><input type="checkbox" data-bool-pref="privacy.trackingprotection.enabled"/> Tracking protection</label></p>
+      <p><label><input type="checkbox" data-bool-pref="dom.security.https_only_mode"/> HTTPS-Only Mode</label></p>
+      <p><label><input type="checkbox" disabled="disabled"/> Cookie policy — integer pref in Gecko (<code>network.cookie.cookieBehavior</code>), managed in Heltava Settings, not this wizard</label></p></section>
+    <section class="step" hidden="hidden"><h1>You're ready for Heltava!</h1><p>Your browser is configured. Enjoy browsing.</p><p id="summary"></p></section>
+    <p><button id="back">Back</button> <button id="skip">Skip</button> <button id="next">Continue</button></p>
+  </body>
+</html>
