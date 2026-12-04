@@ -18,8 +18,7 @@ should not) be switched off by students - that usually breaks school
 rules and is normally locked anyway. The honest options:
   1. Run Heltava on a personal (unmanaged) PC - it works there.
   2. Ask your teacher/IT to allow it. It is a legitimate request for a
-     coding project; a ready-to-send message template is in the repo:
-     docs/SCHOOL_IT_REQUEST.md. IT may say no - that is their call.
+     coding project. IT may say no - that is their call.
   3. Long-term: a Microsoft-trusted route (docs/SIGNING.md) is the
      only way unknown apps become allow-able everywhere.
 
