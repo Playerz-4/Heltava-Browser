@@ -62,6 +62,16 @@ jobs:
         run: |
           cmd /c "app\windows\build-msvc.bat" 2>&1 | Tee-Object build-msvc.log
           if ($LASTEXITCODE -ne 0) { Get-Content build-msvc.log | Select-String -Pattern "error" | Select-Object -First 15 | ForEach-Object { Write-Host "::error::$($_.Line -replace '%','%25')" }; exit $LASTEXITCODE }
+      - name: Copy Microsoft WebView2 loader DLL (Microsoft-signed)
+        shell: pwsh
+        run: |
+          if (!$env:WV2_SDK) { Write-Host "::error::WV2_SDK not set; cannot package WebView2 loader"; exit 1 }
+          $dll = Get-ChildItem $env:WV2_SDK -Recurse -Filter WebView2Loader.dll | Where-Object { $_.FullName -match "x64" } | Select-Object -First 1 -ExpandProperty FullName
+          if (!$dll) { Write-Host "::error::WebView2Loader.dll (x64) not found in WebView2 SDK at $env:WV2_SDK"; exit 1 }
+          Copy-Item $dll dist/WebView2Loader.dll -Force
+          $sig = Get-AuthenticodeSignature dist/WebView2Loader.dll
+          Write-Host "::notice::WebView2Loader.dll signature: $($sig.Status) ($($sig.SignerCertificate.Subject))"
+          if ($sig.Status -ne "Valid") { Write-Host "::error::WebView2Loader.dll is not validly signed"; exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: heltava-msvc-win64
@@ -142,7 +152,7 @@ jobs:
         run: |
           Get-Item dist\heltava.exe | Select-Object Name, Length
           Get-FileHash dist\heltava.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  heltava.exe" } | Out-File -Encoding ascii dist\heltava.exe.sha256
-          Compress-Archive -Path dist\heltava.exe, app\windows\TROUBLESHOOT.txt -DestinationPath dist\heltava-win64.zip
+          Compress-Archive -Path dist\heltava.exe, dist/WebView2Loader.dll, app\windows\TROUBLESHOOT.txt -DestinationPath dist\heltava-win64.zip
       - name: Smoke-test Windows binaries
         shell: pwsh
         run: |

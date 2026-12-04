@@ -7,8 +7,12 @@ Microsoft lists exactly these causes for this message; Smart App
 Control blocks unknown apps that lack a Microsoft-trusted signature,
 with no per-app exception (see docs/SIGNING.md).
 
-THE ZIP CONTAINS ONE APP: heltava.exe. It is signed by GitHub Actions
-with Heltava's own self-signed certificate. Nobody signs or installs
+THE ZIP CONTAINS ONE APP: heltava.exe, plus WebView2Loader.dll - that
+DLL is MICROSOFT'S OWN signed file (part of the Edge WebView2 runtime
+kit); Heltava loads it to display real websites. Keep it next to
+heltava.exe. (The bare heltava.exe download also runs without it, but
+falls back to text-only pages.) heltava.exe itself is signed by GitHub
+Actions with Heltava's self-signed certificate. Nobody signs or installs
 anything locally - the signature is inside heltava.exe (right-click it >
 Properties > Digital Signatures).
 

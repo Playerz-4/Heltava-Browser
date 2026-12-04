@@ -778,9 +778,22 @@ static void ShowSetup(bool firstRun) {
 }
 
 #ifdef HELTAVA_WEBVIEW2
+typedef HRESULT (STDAPICALLTYPE* PFN_CreateWv2Env)(PCWSTR, PCWSTR, ICoreWebView2EnvironmentOptions*, ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler*);
 static void InitWebView(HWND hwnd) {
+  // Load Microsoft's loader DLL (Microsoft-signed) instead of linking the
+  // static loader into this exe: keeps registry-probing loader code out of
+  // our binary. Missing DLL -> readable-text fallback, app still runs.
+  wchar_t exePath[MAX_PATH]; GetModuleFileName(nullptr, exePath, MAX_PATH);
+  std::wstring dllPath = exePath;
+  size_t slash = dllPath.find_last_of(L"\\/");
+  dllPath = (slash == std::wstring::npos) ? L"WebView2Loader.dll" : dllPath.substr(0, slash + 1) + L"WebView2Loader.dll";
+  HMODULE dll = LoadLibraryW(dllPath.c_str());
+  if (!dll) dll = LoadLibraryW(L"WebView2Loader.dll");
+  if (!dll) return;
+  auto createEnv = (PFN_CreateWv2Env)GetProcAddress(dll, "CreateCoreWebView2EnvironmentWithOptions");
+  if (!createEnv) return;
   std::wstring udf = DataDir() + L"\\WebView2";
-  CreateCoreWebView2EnvironmentWithOptions(nullptr, udf.c_str(), nullptr,
+  createEnv(nullptr, udf.c_str(), nullptr,
     Microsoft::WRL::Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
       [hwnd](HRESULT hr, ICoreWebView2Environment* env) -> HRESULT {
         if (FAILED(hr) || !env) return S_OK; // no runtime: text fallback stays

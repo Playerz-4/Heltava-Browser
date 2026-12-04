@@ -13,4 +13,4 @@ ac_add_options --disable-telemetry
 mk_add_options MOZ_TELEMETRY_REPORTING=0
 export MOZ_REQUIRE_SIGNING=0
 # Addons: .helx runtime will layer on WebExtensions; keep AMO signing off for our own builds.
-mk_add_options MOZ_APP_VERSION=1.5.3
+mk_add_options MOZ_APP_VERSION=1.5.4
