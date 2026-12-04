@@ -103,6 +103,8 @@ static std::vector<HWND> g_tileBtns, g_tileDelBtns;
 enum { ID_TABS = 100, ID_NEW = 110, ID_CLOSE = 115, ID_BACK = 111, ID_FWD = 112, ID_RELOAD = 113, ID_HOME = 114, ID_PINBTN = 116, ID_ADDR = 120, ID_GO = 121, ID_CONTENT = 130, ID_STATUS = 140, ID_HOME_SEARCH = 150, ID_HOME_GO = 151, ID_RESULTS = 160, ID_SNIPPET = 161 };
 enum { IDM_NEW_TAB = 2001, IDM_CLOSE_TAB = 2002, IDM_FOCUS_ADDR = 2003, IDM_PIN = 2004 };
 enum { ID_TILE_BASE = 400, ID_TILEDEL_BASE = 500 };
+static const int TABSTRIP_H = 34;
+enum { ID_SETUP = 170 };
 static const UINT WM_FETCH_DONE = WM_APP + 1;
 struct FetchResult { int seq; int tabPos; std::wstring url, title, text; bool isSearch = false; std::vector<SearchResult> results; std::wstring source; };
 
