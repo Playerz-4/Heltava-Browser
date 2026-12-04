@@ -28,10 +28,14 @@ birthdays or someone else's identity — that gets accounts banned.
   `CN=12345678-1234-1234-1234-123456789012`).
 - `packaging/windows/msix/Assets/` — generated logo tiles
   (regenerate with `make_assets.py`).
-- CI builds `heltava-unsigned.msix` on every Windows build and uploads
-  it as the `heltava-msix-unsigned` workflow artifact. It is unsigned on
-  purpose: the Store signs it. It is **not** installable by sideloading
-  (Windows will refuse, `0x80073D2B`-class errors) — that is expected.
+- The kit packages with `makeappx` (Windows SDK) from a staging folder
+  containing `heltava.exe`, `TROUBLESHOOT.txt`, `AppxManifest.xml`
+  (copy of the manifest) and `Assets\`. (CI's MSIX artifact step was
+  removed at the maintainer's request — the shipped download is the
+  exe; re-add that step when you actually submit.) The package stays
+  unsigned on purpose: the Store signs it. An unsigned MSIX is **not**
+  installable by sideloading (Windows will refuse,
+  `0x80073D2B`-class errors) — that is expected.
 
 ## Submission steps (with your parent/guardian)
 1. Together, register at https://storedeveloper.microsoft.com
