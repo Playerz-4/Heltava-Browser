@@ -1,15 +1,23 @@
-// Heltava Native Preview — a real native Windows application (Win32, no Chromium,
-// no WebView). Fetches pages with WinHTTP (readable-text rendering), provides a
-// Heltava home screen with pinned bookmarks, and real search: the Heltava Engine
-// dev backend (search/backend, http://127.0.0.1:8788) when it is running, with a
-// DuckDuckGo HTML fallback until Heltava Engine is hosted. NOT the Gecko browser:
-// no JavaScript, no CSS layout, no media. Production heltava.exe = Gecko build.
+// Heltava Native Preview — a real native Windows application (Win32). Pages are
+// rendered by Microsoft Edge WebView2 (HTML/CSS/JavaScript, images, video) when
+// the WebView2 runtime is present, with a WinHTTP readable-text fallback when it
+// is not. WebView2 is a PREVIEW engine only: the production Heltava browser is
+// the Gecko build (engine/gecko), which replaces this when compiled. Also
+// provides a Heltava home screen with pinned bookmarks, real search (Heltava
+// Engine dev backend on :8788 with web fallbacks), a News tab (BBC et al. RSS)
+// and a Maps tab (OpenStreetMap).
 #define UNICODE
 #define _UNICODE
 #define _WIN32_WINNT 0x0601
 #include <windows.h>
 #include <commctrl.h>
 #include <winhttp.h>
+#ifdef HELTAVA_WEBVIEW2
+#include <WebView2.h>
+#include <wrl.h>
+#pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "oleaut32.lib")
+#endif
 #include <string>
 #include <vector>
 #include <thread>
@@ -26,7 +34,7 @@ static HFONT g_font, g_fontMono, g_fontTitle;
 static HBRUSH g_bgBrush, g_editBrush;
 
 struct SearchResult { std::wstring title, url, snippet; };
-struct Entry { std::wstring url, title, text; bool isSearch = false; std::vector<SearchResult> results; std::wstring source; };
+struct Entry { std::wstring url, title, text; bool isSearch = false; bool isNews = false; std::vector<SearchResult> results; std::wstring source; };
 struct Tab { std::vector<Entry> hist; int idx = -1; std::wstring title = L"New Tab"; };
 static std::vector<Tab> g_tabList;
 static int g_activeTab = 0;
@@ -92,8 +100,13 @@ static std::vector<std::wstring> LoadSession() {
   return urls;
 }
 static int g_fetchSeq = 0;
-enum View { VIEW_HOME, VIEW_TEXT, VIEW_SEARCH };
+enum View { VIEW_HOME, VIEW_TEXT, VIEW_SEARCH, VIEW_WEB, VIEW_NEWS };
 static View g_view = VIEW_HOME;
+#ifdef HELTAVA_WEBVIEW2
+static ICoreWebView2Controller* g_wvCtl = nullptr;
+static ICoreWebView2* g_wv = nullptr;
+#endif
+static bool g_wvReady = false;
 
 // Pins (persisted in %LOCALAPPDATA%\Heltava\pins.txt, title<TAB>url per line)
 struct Pin { std::wstring title, url; };
@@ -102,11 +115,13 @@ static std::vector<HWND> g_tileBtns, g_tileDelBtns;
 
 enum { ID_TABS = 100, ID_NEW = 110, ID_CLOSE = 115, ID_BACK = 111, ID_FWD = 112, ID_RELOAD = 113, ID_HOME = 114, ID_PINBTN = 116, ID_ADDR = 120, ID_GO = 121, ID_CONTENT = 130, ID_STATUS = 140, ID_HOME_SEARCH = 150, ID_HOME_GO = 151, ID_RESULTS = 160, ID_SNIPPET = 161 };
 enum { IDM_NEW_TAB = 2001, IDM_CLOSE_TAB = 2002, IDM_FOCUS_ADDR = 2003, IDM_PIN = 2004 };
+enum { ID_DOTS = 180 };
+enum { IDM_MENU_NEWTAB = 2010, IDM_MENU_NEWS = 2011, IDM_MENU_MAPS = 2012, IDM_MENU_EXTENSIONS = 2013, IDM_MENU_SETTINGS = 2014, IDM_MENU_ABOUT = 2015 };
 enum { ID_TILE_BASE = 400, ID_TILEDEL_BASE = 500 };
 static const int TABSTRIP_H = 34;
 enum { ID_SETUP = 170 };
 static const UINT WM_FETCH_DONE = WM_APP + 1;
-struct FetchResult { int seq; int tabPos; std::wstring url, title, text; bool isSearch = false; std::vector<SearchResult> results; std::wstring source; };
+struct FetchResult { int seq; int tabPos; std::wstring url, title, text; bool isSearch = false; bool isNews = false; std::vector<SearchResult> results; std::wstring source; };
 
 static std::wstring Utf8ToWide(const std::string& s) {
   if (s.empty()) return L"";
@@ -364,17 +379,20 @@ static void SetTabTitle(int pos, const std::wstring& title) {
 }
 static void Layout(HWND hwnd);
 static void ApplyView() {
-  bool home = g_view == VIEW_HOME, text = g_view == VIEW_TEXT, search = g_view == VIEW_SEARCH;
+  bool home = g_view == VIEW_HOME, text = g_view == VIEW_TEXT, search = g_view == VIEW_SEARCH || g_view == VIEW_NEWS;
   ShowWindow(g_content, text ? SW_SHOW : SW_HIDE);
   ShowWindow(g_results, search ? SW_SHOW : SW_HIDE);
   ShowWindow(g_snippet, search ? SW_SHOW : SW_HIDE);
+#ifdef HELTAVA_WEBVIEW2
+  if (g_wvCtl) g_wvCtl->put_IsVisible(g_view == VIEW_WEB);
+#endif
   HWND homeCtrls[] = { g_homeTitle, g_homeTag, g_homeSearch, g_homeGo, g_homePinsLabel, g_homeHint };
   for (HWND h : homeCtrls) if (h) ShowWindow(h, home ? SW_SHOW : SW_HIDE);
   for (HWND h : g_tileBtns) ShowWindow(h, home ? SW_SHOW : SW_HIDE);
   for (HWND h : g_tileDelBtns) ShowWindow(h, home ? SW_SHOW : SW_HIDE);
 }
 static void UpdateSnippet() {
-  Entry* e = CurrentEntry(); if (!e || !e->isSearch) return;
+  Entry* e = CurrentEntry(); if (!e || !(e->isSearch || e->isNews)) return;
   LRESULT sel = SendMessage(g_results, LB_GETCURSEL, 0, 0);
   if (sel < 0 || sel >= (LRESULT)e->results.size()) { SetWindowText(g_snippet, L""); return; }
   const SearchResult& r = e->results[sel];
@@ -382,9 +400,17 @@ static void UpdateSnippet() {
 }
 static void ShowEntry() {
   Entry* e = CurrentEntry(); if (!e) return;
-  g_view = e->url == L"about:home" ? VIEW_HOME : (e->isSearch ? VIEW_SEARCH : VIEW_TEXT);
+  bool webUrl = StartsWithI(e->url, L"http://") || StartsWithI(e->url, L"https://");
+  g_view = e->url == L"about:home" ? VIEW_HOME : (e->isNews ? VIEW_NEWS : (e->isSearch ? VIEW_SEARCH : (webUrl && g_wvReady ? VIEW_WEB : VIEW_TEXT)));
   if (g_view == VIEW_TEXT) SetWindowText(g_content, e->text.c_str());
-  if (g_view == VIEW_SEARCH) {
+#ifdef HELTAVA_WEBVIEW2
+  if (g_view == VIEW_WEB && g_wv) {
+    LPWSTR cur = nullptr;
+    if (SUCCEEDED(g_wv->get_Source(&cur)) && cur) { std::wstring curUrl = cur; CoTaskMemFree(cur); if (curUrl != e->url) g_wv->Navigate(e->url.c_str()); }
+    else g_wv->Navigate(e->url.c_str());
+  }
+#endif
+  if (g_view == VIEW_SEARCH || g_view == VIEW_NEWS) {
     SendMessage(g_results, LB_RESETCONTENT, 0, 0);
     for (auto& r : e->results) SendMessage(g_results, LB_ADDSTRING, 0, (LPARAM)(r.title + L"  \u2014  " + HostOf(r.url)).c_str());
     if (!e->results.empty()) SendMessage(g_results, LB_SETCURSEL, 0, 0);
@@ -428,6 +454,53 @@ static void DoSearch(const std::wstring& query, int tabPos) {
   auto* result = new FetchResult{ ++g_fetchSeq, tabPos, L"heltava://search?q=" + UrlEncode(query), query + L" \u2014 Heltava Search", L"", false, {}, L"" };
   std::thread([result, query]() { FetchSearch(result, query); PostMessage(g_main, WM_FETCH_DONE, 0, (LPARAM)result); }).detach();
 }
+static std::vector<SearchResult> ParseRss(const std::wstring& xml, const std::wstring& source) {
+  std::vector<SearchResult> out;
+  size_t pos = 0;
+  auto field = [&](const std::wstring& block, const wchar_t* tag) -> std::wstring {
+    std::wstring open = std::wstring(L"<") + tag, close = std::wstring(L"</") + tag + L">";
+    size_t a = block.find(open); if (a == std::wstring::npos) return L"";
+    a = block.find(L">", a); if (a == std::wstring::npos) return L"";
+    size_t b = block.find(close, a); if (b == std::wstring::npos) return L"";
+    std::wstring v = block.substr(a + 1, b - a - 1);
+    size_t c; while ((c = v.find(L"<![CDATA[")) != std::wstring::npos) v.erase(c, 9);
+    while ((c = v.find(L"]]>")) != std::wstring::npos) v.erase(c, 3);
+    return StripTags(v);
+  };
+  while (out.size() < 14) {
+    size_t i = xml.find(L"<item", pos); if (i == std::wstring::npos) break;
+    size_t e = xml.find(L"</item>", i); if (e == std::wstring::npos) break;
+    std::wstring block = xml.substr(i, e - i);
+    SearchResult r; r.title = field(block, L"title"); r.url = field(block, L"link"); r.snippet = field(block, L"description");
+    if (!r.title.empty() && StartsWithI(r.url, L"http")) { r.title = source + L" \u2014 " + r.title; out.push_back(r); }
+    pos = e + 7;
+  }
+  return out;
+}
+static void FetchNews(FetchResult* result) {
+  static const std::pair<const wchar_t*, const wchar_t*> FEEDS[] = {
+    { L"BBC World", L"http://feeds.bbci.co.uk/news/world/rss.xml" },
+    { L"BBC Technology", L"http://feeds.bbci.co.uk/news/technology/rss.xml" },
+    { L"The Guardian", L"https://www.theguardian.com/world/rss" },
+    { L"NPR", L"https://feeds.npr.org/1001/rss.xml" },
+    { L"Al Jazeera", L"https://www.aljazeera.com/xml/rss/all.xml" },
+  };
+  for (auto& feed : FEEDS) {
+    std::wstring raw, err;
+    if (FetchRaw(feed.second, raw, err)) {
+      auto items = ParseRss(raw, feed.first);
+      result->results.insert(result->results.end(), items.begin(), items.end());
+    }
+  }
+  result->isNews = !result->results.empty();
+  result->source = L"BBC, The Guardian, NPR, Al Jazeera (RSS)";
+  if (!result->isNews) result->text = L"Could not load any news feeds.\r\n\r\nCheck your connection and reload (the reload button).";
+}
+static void DoNews(int tabPos) {
+  SetWindowText(g_status, L"Loading the latest news\u2026");
+  auto* result = new FetchResult{ ++g_fetchSeq, tabPos, L"heltava://news", L"News", L"" };
+  std::thread([result]() { FetchNews(result); PostMessage(g_main, WM_FETCH_DONE, 0, (LPARAM)result); }).detach();
+}
 static void Navigate(const std::wstring& rawInput) {
   std::wstring input = rawInput;
   size_t a = input.find_first_not_of(L" \t"); if (a == std::wstring::npos) return;
@@ -435,7 +508,18 @@ static void Navigate(const std::wstring& rawInput) {
   int pos = CurrentTab(); if (pos < 0) return;
   if (input == L"about:home" || input == L"heltava://home") { PushEntry(pos, { L"about:home", L"Heltava Home", L"" }); return; }
   if (StartsWithI(input, L"heltava://search")) { size_t q = input.find(L"q="); DoSearch(q == std::wstring::npos ? L"" : UrlDecode(input.substr(q + 2)), pos); return; }
+  if (input == L"heltava://news") { DoNews(pos); return; }
+  if (input == L"heltava://maps") { Navigate(L"https://www.openstreetmap.org/"); return; }
+  if (input == L"heltava://extensions") {
+    PushEntry(pos, { L"heltava://extensions", L"Extensions", L"Extensions in Heltava\r\n====================\r\n\r\nHeltava's extension format is .helx: a package that can customize the browser (themes, accent colours, tab UI, toolbar buttons, home shortcuts) with NO code execution - it is data the browser applies.\r\n\r\n- Midnight Neon: a sample theme pack restyles the whole shell.\r\n- Extension JavaScript never runs in this preview; the code-execution runtime ships with the Gecko build (about:heltava-extensions).\r\n\r\nIn this Windows preview, extensions are managed in the browser shell build (Extension Manager). Open Settings (the gear, or the three-dots menu) to change theme, accent, search engine and start page." });
+    return;
+  }
+  if (input == L"heltava://about") {
+    PushEntry(pos, { L"heltava://about", L"About Heltava", L"About Heltava\r\n==============\r\n\r\nHeltava Browser - your browser, your experience.\r\n\r\nWindows preview app: pages render with Microsoft Edge WebView2 (preview engine) when available, with a readable-text fallback. The production browser is the Gecko build in development (engine/gecko) - WebView2 is never the shipped engine.\r\n\r\nIncludes: custom tab UI, first-run setup, Heltava Home with pins, Heltava Engine search, News (BBC, The Guardian, NPR, Al Jazeera), Maps (OpenStreetMap), .helx customization in the shell build." });
+    return;
+  }
   if (StartsWithI(input, L"http://") || StartsWithI(input, L"https://")) {
+    if (g_wvReady) { PushEntry(pos, { input, input, L"" }); return; }
     SetWindowText(g_status, (L"Loading " + input + L"\u2026").c_str());
     auto* result = new FetchResult{ ++g_fetchSeq, pos, input, L"", L"" };
     std::thread([result]() {
@@ -450,7 +534,7 @@ static void Navigate(const std::wstring& rawInput) {
   DoSearch(input, pos);
 }
 static void OpenSelectedResult() {
-  Entry* e = CurrentEntry(); if (!e || !e->isSearch) return;
+  Entry* e = CurrentEntry(); if (!e || !(e->isSearch || e->isNews)) return;
   LRESULT sel = SendMessage(g_results, LB_GETCURSEL, 0, 0);
   if (sel >= 0 && sel < (LRESULT)e->results.size()) Navigate(e->results[sel].url);
 }
@@ -520,7 +604,7 @@ static void Layout(HWND hwnd) {
   int y = 38;
   MoveWindow(g_back, 4, y, 34, 26, TRUE); MoveWindow(g_fwd, 40, y, 34, 26, TRUE);
   MoveWindow(GetDlgItem(hwnd, ID_RELOAD), 76, y, 34, 26, TRUE); MoveWindow(GetDlgItem(hwnd, ID_HOME), 112, y, 34, 26, TRUE);
-  MoveWindow(g_addr, 150, y + 1, w - 248, 24, TRUE); MoveWindow(GetDlgItem(hwnd, ID_GO), w - 96, y, 40, 26, TRUE); MoveWindow(GetDlgItem(hwnd, ID_PINBTN), w - 52, y, 48, 26, TRUE);
+  MoveWindow(g_addr, 150, y + 1, w - 296, 24, TRUE); MoveWindow(GetDlgItem(hwnd, ID_GO), w - 144, y, 40, 26, TRUE); MoveWindow(GetDlgItem(hwnd, ID_PINBTN), w - 100, y, 48, 26, TRUE); MoveWindow(GetDlgItem(hwnd, ID_DOTS), w - 48, y, 44, 26, TRUE);
   int contentY = y + 32, contentH = h - contentY - 22;
   if (g_view == VIEW_HOME) {
     int colW = w >= 780 ? 720 : (w - 32 > 0 ? w - 32 : w);
@@ -539,12 +623,15 @@ static void Layout(HWND hwnd) {
     }
     int rows = g_pins.empty() ? 0 : (int)((g_pins.size() + cols - 1) / cols);
     MoveWindow(g_homeHint, x0, y0 + rows * (tileH + 10) + 10, colW, 20, TRUE);
-  } else if (g_view == VIEW_SEARCH) {
+  } else if (g_view == VIEW_SEARCH || g_view == VIEW_NEWS) {
     MoveWindow(g_results, 0, contentY, w, contentH - 92, TRUE);
     MoveWindow(g_snippet, 0, contentY + contentH - 88, w, 88, TRUE);
   } else {
     MoveWindow(g_content, 0, contentY, w, contentH, TRUE);
   }
+#ifdef HELTAVA_WEBVIEW2
+  if (g_view == VIEW_WEB && g_wvCtl) { RECT wr{ 0, contentY, w, contentY + contentH }; g_wvCtl->put_Bounds(wr); }
+#endif
   SendMessage(g_status, WM_SIZE, 0, 0);
 }
 /* ---------------- Custom tab strip (Heltava-styled, owner-drawn) ---------------- */
@@ -690,12 +777,44 @@ static void ShowSetup(bool firstRun) {
   CreateWindow(L"HeltavaSetupWin", firstRun ? L"Welcome to Heltava" : L"Heltava Setup", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, x < 0 ? CW_USEDEFAULT : x, y < 0 ? CW_USEDEFAULT : y, W, H, g_main, nullptr, g_inst, nullptr);
 }
 
+#ifdef HELTAVA_WEBVIEW2
+static void InitWebView(HWND hwnd) {
+  std::wstring udf = DataDir() + L"\\WebView2";
+  CreateCoreWebView2EnvironmentWithOptions(nullptr, udf.c_str(), nullptr,
+    Microsoft::WRL::Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
+      [hwnd](HRESULT hr, ICoreWebView2Environment* env) -> HRESULT {
+        if (FAILED(hr) || !env) return S_OK; // no runtime: text fallback stays
+        env->CreateCoreWebView2Controller(hwnd, Microsoft::WRL::Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+          [hwnd](HRESULT hr2, ICoreWebView2Controller* ctl) -> HRESULT {
+            if (FAILED(hr2) || !ctl) return S_OK;
+            g_wvCtl = ctl; ctl->get_CoreWebView2(&g_wv);
+            g_wvReady = g_wv != nullptr;
+            if (g_wvCtl) g_wvCtl->put_IsVisible(FALSE);
+            if (g_wv) {
+              EventRegistrationToken tok;
+              g_wv->add_SourceChanged(Microsoft::WRL::Callback<ICoreWebView2SourceChangedEventHandler>(
+                [](ICoreWebView2*, ICoreWebView2SourceChangedEventArgs*) -> HRESULT {
+                  LPWSTR src = nullptr;
+                  if (SUCCEEDED(g_wv->get_Source(&src)) && src) { SetWindowText(g_addr, src); CoTaskMemFree(src); }
+                  LPWSTR title = nullptr;
+                  if (SUCCEEDED(g_wv->get_DocumentTitle(&title)) && title) { if (wcslen(title)) SetTabTitle(CurrentTab(), title); CoTaskMemFree(title); }
+                  return S_OK;
+                }).Get(), &tok);
+            }
+            Layout(hwnd); ShowEntry();
+            return S_OK;
+          }).Get());
+        return S_OK;
+      }).Get());
+}
+#endif
+
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   switch (msg) {
   case WM_CREATE: {
     g_main = hwnd;
     g_tabs = CreateWindow(L"HeltavaTabStrip", L"", WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, hwnd, (HMENU)ID_TABS, g_inst, nullptr);
-    MakeButton(hwnd, ID_SETUP, L"\u2699"); MakeButton(hwnd, ID_PINBTN, L"\u2606 Pin");
+    MakeButton(hwnd, ID_SETUP, L"\u2699"); MakeButton(hwnd, ID_PINBTN, L"\u2606 Pin"); MakeButton(hwnd, ID_DOTS, L"\u22EE");
     g_back = MakeButton(hwnd, ID_BACK, L"\u2190"); g_fwd = MakeButton(hwnd, ID_FWD, L"\u2192");
     MakeButton(hwnd, ID_RELOAD, L"\u27F3"); MakeButton(hwnd, ID_HOME, L"\u2302");
     g_addr = CreateWindowEx(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 0, 0, 10, 10, hwnd, (HMENU)ID_ADDR, g_inst, nullptr);
@@ -726,6 +845,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     g_status = CreateWindow(STATUSCLASSNAME, L"", WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, hwnd, (HMENU)ID_STATUS, g_inst, nullptr);
     LoadPins(); RebuildTiles();
     if (g_set.setupDone) StartTabs();
+#ifdef HELTAVA_WEBVIEW2
+    InitWebView(hwnd);
+#endif
     return 0;
   }
   case WM_SIZE: Layout(hwnd); return 0;
@@ -771,16 +893,50 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       else if (HIWORD(wp) == LBN_SELCHANGE) UpdateSnippet();
       return 0;
     }
-    if (id == ID_GO) Navigate(GetText(g_addr));
+    if (id == ID_DOTS) {
+      HMENU menu = CreatePopupMenu();
+      AppendMenu(menu, MF_STRING, IDM_MENU_NEWTAB, L"New Tab\tCtrl+T");
+      AppendMenu(menu, MF_SEPARATOR, 0, nullptr);
+      AppendMenu(menu, MF_STRING, IDM_MENU_NEWS, L"News");
+      AppendMenu(menu, MF_STRING, IDM_MENU_MAPS, L"Maps");
+      AppendMenu(menu, MF_SEPARATOR, 0, nullptr);
+      AppendMenu(menu, MF_STRING, IDM_MENU_EXTENSIONS, L"Extensions");
+      AppendMenu(menu, MF_STRING, IDM_MENU_SETTINGS, L"Settings");
+      AppendMenu(menu, MF_SEPARATOR, 0, nullptr);
+      AppendMenu(menu, MF_STRING, IDM_MENU_ABOUT, L"About Heltava");
+      RECT br; GetWindowRect(GetDlgItem(hwnd, ID_DOTS), &br);
+      TrackPopupMenu(menu, TPM_LEFTALIGN | TPM_TOPALIGN, br.left, br.bottom, 0, hwnd, nullptr);
+      DestroyMenu(menu);
+      return 0;
+    }
+    if (id == IDM_MENU_NEWTAB) NewTab();
+    else if (id == IDM_MENU_NEWS) NewTab(L"heltava://news");
+    else if (id == IDM_MENU_MAPS) NewTab(L"heltava://maps");
+    else if (id == IDM_MENU_EXTENSIONS) NewTab(L"heltava://extensions");
+    else if (id == IDM_MENU_SETTINGS) ShowSetup(false);
+    else if (id == IDM_MENU_ABOUT) NewTab(L"heltava://about");
+    else if (id == ID_GO) Navigate(GetText(g_addr));
     else if (id == ID_HOME_GO) Navigate(GetText(g_homeSearch));
     else if (id == ID_NEW) NewTab();
     else if (id == ID_PINBTN || id == IDM_PIN) PinCurrent();
     else if (id == ID_SETUP) ShowSetup(false);
     else if (id == ID_CLOSE) CloseTabAt(CurrentTab());
     else if (id == ID_HOME) Navigate(L"about:home");
-    else if (id == ID_RELOAD) { Entry* e = CurrentEntry(); if (e) Navigate(e->url); }
-    else if (id == ID_BACK) { int pos = CurrentTab(); if (pos >= 0 && g_tabList[pos].idx > 0) { g_tabList[pos].idx--; ShowEntry(); } }
-    else if (id == ID_FWD) { int pos = CurrentTab(); if (pos >= 0 && g_tabList[pos].idx + 1 < (int)g_tabList[pos].hist.size()) { g_tabList[pos].idx++; ShowEntry(); } }
+    else if (id == ID_RELOAD) {
+#ifdef HELTAVA_WEBVIEW2
+      if (g_view == VIEW_WEB && g_wv) { g_wv->Reload(); return 0; }
+#endif
+      Entry* e = CurrentEntry(); if (e) Navigate(e->url); }
+    else if (id == ID_BACK) {
+#ifdef HELTAVA_WEBVIEW2
+      if (g_view == VIEW_WEB && g_wv) { BOOL can = FALSE; if (SUCCEEDED(g_wv->get_CanGoBack(&can)) && can) { g_wv->GoBack(); return 0; } }
+#endif
+      int pos = CurrentTab(); if (pos >= 0 && g_tabList[pos].idx > 0) { g_tabList[pos].idx--; ShowEntry(); } }
+    else if (id == ID_FWD) {
+#ifdef HELTAVA_WEBVIEW2
+      if (g_view == VIEW_WEB && g_wv) { BOOL can = FALSE; if (SUCCEEDED(g_wv->get_CanGoForward(&can)) && can) { g_wv->GoForward(); return 0; } }
+#endif
+      int pos = CurrentTab(); if (pos >= 0 && g_tabList[pos].idx + 1 < (int)g_tabList[pos].hist.size()) { g_tabList[pos].idx++; ShowEntry(); } }
     else if (id == IDM_NEW_TAB) NewTab();
     else if (id == IDM_CLOSE_TAB) SendMessage(hwnd, WM_COMMAND, ID_CLOSE, 0);
     else if (id == IDM_FOCUS_ADDR) { SetFocus(g_addr); SendMessage(g_addr, EM_SETSEL, 0, -1); }
@@ -792,7 +948,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     auto* result = (FetchResult*)lp;
     if (result->tabPos >= 0 && result->tabPos < (int)g_tabList.size()) {
       Entry e; e.url = result->url; e.title = result->title; e.text = result->text;
-      e.isSearch = result->isSearch && !result->results.empty(); e.results = result->results; e.source = result->source;
+      e.isSearch = result->isSearch && !result->results.empty(); e.isNews = result->isNews; e.results = result->results; e.source = result->source;
       PushEntry(result->tabPos, e);
     }
     delete result; return 0;
@@ -803,6 +959,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int show) {
   g_inst = inst;
+#ifdef HELTAVA_WEBVIEW2
+  CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+#endif
   LoadSettings();
   INITCOMMONCONTROLSEX icc{ sizeof(icc), ICC_BAR_CLASSES };
   InitCommonControlsEx(&icc);

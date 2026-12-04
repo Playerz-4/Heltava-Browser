@@ -48,6 +48,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ilammy/msvc-dev-cmd@v1
+      - name: Fetch WebView2 SDK (preview engine headers/libs)
+        shell: pwsh
+        run: |
+          $idx = Invoke-RestMethod "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/index.json"
+          $ver = $idx.versions | Where-Object { $_ -notmatch "-" } | Select-Object -Last 1
+          Write-Host "WebView2 SDK $ver"
+          Invoke-WebRequest "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/$ver" -OutFile "$env:RUNNER_TEMP\wv2.zip"
+          Expand-Archive "$env:RUNNER_TEMP\wv2.zip" -DestinationPath "$env:RUNNER_TEMP\wv2" -Force
+          "WV2_SDK=$env:RUNNER_TEMP\wv2" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Build heltava.exe (MSVC)
         shell: pwsh
         run: |
