@@ -34,6 +34,18 @@ DO THIS IN ORDER:
    release page (heltava.exe.sha256). A 0 KB or vanished file means the
    download/antivirus removed it - re-download after step 4's Allow.
 
+--- CHROME SAYS "VIRUS DETECTED" WHILE DOWNLOADING ---
+Chrome does not scan files itself on Windows: it hands the finished
+download to your PC's antivirus (Microsoft Defender), and reports
+Defender's verdict as "Failed - Virus detected". So this is the same
+Defender block below, just earlier - at download time. Two checks:
+* Try the same download in Firefox (already installed on many PCs):
+  if Firefox downloads it fine, the block is Chrome+Defender together;
+  if Defender still pops up, it is Defender itself (see next section).
+* The detection NAME in Windows Security > Protection history decides
+  the fix. Send that name/screenshot to the developer.
+Do NOT turn off Defender or Chrome's protection to force it through.
+
 --- "OPERATION DID NOT COMPLETE ... FILE CONTAINS A VIRUS OR POTENTIALLY
 UNWANTED SOFTWARE" ---
 That dialog is MICROSOFT DEFENDER ANTIVIRUS itself (not SmartScreen and

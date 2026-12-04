@@ -201,6 +201,29 @@ jobs:
           } else {
             Write-Host "::warning::MpCmdRun.exe not found; Microsoft sample submission skipped"
           }
+      - name: Build unsigned MSIX (Microsoft Store submission prep)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $makeappx = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter makeappx.exe -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "\\x64\\" } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          if (!$makeappx) { Write-Host "::warning::makeappx.exe not found; MSIX prep skipped"; exit 0 }
+          $stage = "dist\msix-stage"
+          Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Path "$stage\Assets" -Force | Out-Null
+          Copy-Item dist\heltava.exe "$stage\heltava.exe"
+          Copy-Item app\windows\TROUBLESHOOT.txt "$stage\TROUBLESHOOT.txt"
+          Copy-Item packaging\windows\msix\Package.appxmanifest "$stage\AppxManifest.xml"
+          Copy-Item packaging\windows\msix\Assets\*.png "$stage\Assets\"
+          & $makeappx pack /d $stage /p dist\heltava-unsigned.msix /o
+          if ($LASTEXITCODE -ne 0) { Write-Host "::warning::makeappx failed with exit $LASTEXITCODE; MSIX prep incomplete"; exit 0 }
+          Get-Item dist\heltava-unsigned.msix | Select-Object Name, Length
+          Write-Host "::notice::Unsigned MSIX built for Microsoft Store submission (Microsoft re-signs it after certification; it is NOT installable sideloaded)"
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: heltava-msix-unsigned
+          path: dist/heltava-unsigned.msix
+          if-no-files-found: warn
       - name: Attach exe to GitHub Release (tag builds only)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2

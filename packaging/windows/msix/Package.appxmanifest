@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Heltava Browser - MSIX package manifest for Microsoft Store submission.
+     The Store re-signs the package with Microsoft's certificate after
+     certification, so NONE of the values below need a purchased cert.
+     IMPORTANT at submission time: the Partner Center portal shows the exact
+     Identity Name / Publisher values for the reserved app name - paste those
+     over the placeholders below (Publisher looks like
+     CN=12345678-1234-1234-1234-123456789012). See docs/STORE_SUBMISSION.md. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap rescap">
+
+  <Identity
+    Name="Heltava.HeltavaBrowser"
+    Publisher="CN=Heltava"
+    Version="1.5.2.0" />
+
+  <Properties>
+    <DisplayName>Heltava Browser</DisplayName>
+    <PublisherDisplayName>Heltava</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="Heltava" Executable="heltava.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Heltava Browser"
+        Description="Heltava Browser - Native Preview (WebView2 preview engine; Gecko build in development)"
+        BackgroundColor="#0B1220"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" Square310x310Logo="Assets\Square310x310Logo.png" Square71x71Logo="Assets\Square71x71Logo.png" />
+        <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#0B1220" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
