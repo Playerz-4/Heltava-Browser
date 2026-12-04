@@ -451,7 +451,7 @@ static void DoSearch(const std::wstring& query, int tabPos) {
     return;
   }
   SetWindowText(g_status, (L"Searching Heltava Engine for \u201C" + query + L"\u201D\u2026").c_str());
-  auto* result = new FetchResult{ ++g_fetchSeq, tabPos, L"heltava://search?q=" + UrlEncode(query), query + L" \u2014 Heltava Search", L"", false, {}, L"" };
+  auto* result = new FetchResult{ ++g_fetchSeq, tabPos, L"heltava://search?q=" + UrlEncode(query), query + L" \u2014 Heltava Search", L"", false, false, {}, L"" };
   std::thread([result, query]() { FetchSearch(result, query); PostMessage(g_main, WM_FETCH_DONE, 0, (LPARAM)result); }).detach();
 }
 static std::vector<SearchResult> ParseRss(const std::wstring& xml, const std::wstring& source) {
