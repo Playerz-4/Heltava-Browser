@@ -7,6 +7,22 @@ Microsoft lists exactly these causes for this message; Smart App
 Control blocks unknown apps that lack a Microsoft-trusted signature,
 with no per-app exception (see docs/SIGNING.md).
 
+--- SCHOOL / WORK (MANAGED) LAPTOPS ---
+If this is a school or work laptop, it is managed by your IT admins:
+Defender, "potentially unwanted app" (PUA) protection, download checks
+and app allow-lists are set BY POLICY, and they block ANY app the
+school has not approved - not just Heltava. Firefox/Chrome/Edge run
+because IT allow-listed Microsoft/Mozilla/Google. No build of Heltava
+can pass a policy it is not on, and the security settings cannot (and
+should not) be switched off by students - that usually breaks school
+rules and is normally locked anyway. The honest options:
+  1. Run Heltava on a personal (unmanaged) PC - it works there.
+  2. Ask your teacher/IT to allow it. It is a legitimate request for a
+     coding project; a ready-to-send message template is in the repo:
+     docs/SCHOOL_IT_REQUEST.md. IT may say no - that is their call.
+  3. Long-term: a Microsoft-trusted route (docs/SIGNING.md) is the
+     only way unknown apps become allow-able everywhere.
+
 THE ZIP CONTAINS ONE APP: heltava.exe, plus WebView2Loader.dll - that
 DLL is MICROSOFT'S OWN signed file (part of the Edge WebView2 runtime
 kit); Heltava loads it to display real websites. Keep it next to
