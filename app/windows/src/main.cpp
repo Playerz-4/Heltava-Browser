@@ -234,7 +234,7 @@ static bool FetchRaw(const std::wstring& url, std::wstring& bodyOut, std::wstrin
   size_t schemeEnd = fullPath.find(L"://");
   size_t pathStart = schemeEnd == std::wstring::npos ? std::wstring::npos : fullPath.find(L'/', schemeEnd + 3);
   std::wstring urlpath = pathStart == std::wstring::npos ? L"/" : fullPath.substr(pathStart);
-  HINTERNET session = WinHttpOpen(L"Heltava/1.3 (Native Preview)", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+  HINTERNET session = WinHttpOpen(L"Heltava/1.5 (Native Preview)", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
   if (!session) { err = L"WinHTTP unavailable"; return false; }
   std::wstring hostname(host.data(), uc.dwHostNameLength);
   HINTERNET conn = WinHttpConnect(session, hostname.c_str(), uc.nPort, 0);

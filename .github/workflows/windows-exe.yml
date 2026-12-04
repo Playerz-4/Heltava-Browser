@@ -165,6 +165,9 @@ jobs:
           $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform" -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
           $mpcmd = if ($mp) { Join-Path $mp.FullName "MpCmdRun.exe" } else { "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
           if (!(Test-Path $mpcmd)) { Write-Host "::warning::MpCmdRun.exe not found on runner; Defender scan skipped"; exit 0 }
+          try { $st = Get-MpComputerStatus -ErrorAction Stop; Write-Host "::notice::Runner Defender: AV=$($st.AntivirusEnabled) RT=$($st.RealTimeProtectionEnabled) sig=$($st.AntivirusSignatureVersion)" } catch { Write-Host "::warning::Get-MpComputerStatus unavailable on runner: $($_.Exception.Message)" }
+          & $mpcmd -SignatureUpdate 2>&1 | Select-Object -First 3 | ForEach-Object { Write-Host "::notice::SignatureUpdate :: $_" }
+          Write-Host "::notice::Signature update exit code: $LASTEXITCODE (best effort on hosted runners)"
           $detected = $false
           foreach ($exe in @("dist\heltava.exe")) {
             $scanOut = & $mpcmd -Scan -ScanType 3 -File $exe -DisableRemediation 2>&1
@@ -175,6 +178,11 @@ jobs:
             if ($joined -match "found \d+ threats?" -or $joined -match "Threat Name|Trojan:|Virus:") { Write-Host "::error::Microsoft Defender explicitly detected a threat in $exe"; $detected = $true }
             elseif ($code -eq 2) { Write-Host "::warning::Defender scan of $exe inconclusive on this runner (exit 2 / engine state; no threat named) - not treated as a detection" }
           }
+          try {
+            $dets = Get-MpThreatDetection -ErrorAction Stop | Where-Object { $_.Resources -match "heltava" }
+            foreach ($d in $dets) { Write-Host "::error::Defender threat detection on runner: ID $($d.ThreatID) resources: $($d.Resources -join ', ')"; $detected = $true }
+            if (!$dets) { Write-Host "::notice::No Defender threat detections recorded for heltava.exe on this runner" }
+          } catch { Write-Host "::warning::Get-MpThreatDetection unavailable on runner: $($_.Exception.Message)" }
           if ($detected) { exit 1 }
           exit 0
       - name: Submit release binaries to Microsoft for reputation analysis

@@ -34,6 +34,34 @@ DO THIS IN ORDER:
    release page (heltava.exe.sha256). A 0 KB or vanished file means the
    download/antivirus removed it - re-download after step 4's Allow.
 
+--- "OPERATION DID NOT COMPLETE ... FILE CONTAINS A VIRUS OR POTENTIALLY
+UNWANTED SOFTWARE" ---
+That dialog is MICROSOFT DEFENDER ANTIVIRUS itself (not SmartScreen and
+not Smart App Control). Unblocking the file removed the download mark,
+so Defender then scanned the app itself and classed this brand-new,
+self-signed program as unwanted. Heltava contains no virus - the full
+source is public and GitHub builds it - but Defender cannot know that
+yet: new apps with no reputation are exactly what its protection flags.
+What to do depends on the detection NAME, which decides everything:
+1. Open Windows Security > Protection history. Find the heltava entry
+   and read its name:
+   - Starts with "PUA:" or "PUAS:" -> reputation/policy block. School
+     and work PCs often force this on for ALL unknown apps. Only the
+     school/work IT admin can allow it; on a personal PC: Actions >
+     Allow on device in Protection history.
+   - Ends with "!ml" (a machine-learning name) -> likely false
+     positive. It can be reported at
+     https://www.microsoft.com/en-us/wdsi/filesubmission
+     (choose "Software developer" > incorrect detection). Microsoft
+     usually answers within a few days; a cleared verdict also helps
+     future builds.
+   - Any other name: tell the developer the EXACT name (a screenshot
+     of the Protection history entry is perfect).
+2. Do NOT switch Defender off to run Heltava - "Allow on device" for
+   this one file (personal PCs only) is the safe route.
+3. If heltava runs on a different, personal PC, this PC's Defender/PUA
+   policy is the blocker, not the file.
+
 Event-log decoder (Event Viewer, for the exact blocker):
 - Microsoft > Windows > CodeIntegrity > Operational, ID 3077/3089:
   Smart App Control / app-control policy blocked it.
